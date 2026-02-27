@@ -1,0 +1,813 @@
+﻿@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    ViewData["Title"] = "Loss Prevention";
+    var userRole = HttpContextAccessor.HttpContext?.Session.GetString("UserRole");
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.1/font/bootstrap-icons.css">
+
+<style>
+    body {
+        background-color: #f4f7f6;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .dashboard-card {
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        background: white;
+        margin-bottom: 1.5rem;
+    }
+
+    .table-container {
+        max-height: 70vh;
+        overflow-y: auto;
+    }
+
+    .table thead th {
+        position: sticky;
+        top: 0;
+        background-color: #f8f9fa;
+        z-index: 10;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+    }
+
+    .sortable {
+        cursor: pointer;
+    }
+
+        .sortable:hover {
+            background-color: #e9ecef;
+        }
+
+    .sort-asc::after {
+        content: ' ▲';
+        font-size: 0.7em;
+    }
+
+    .sort-desc::after {
+        content: ' ▼';
+        font-size: 0.7em;
+    }
+
+    .view-slots-btn {
+        cursor: pointer;
+    }
+
+    #total-variance-cost-container {
+        color: #dc3545; /* Bootstrap's text-danger */
+        background: white;
+        position: sticky;
+        bottom: 0;
+        right: 0;
+        z-index: 20;
+        padding: 0.5rem 1rem;
+        border-top: 1px solid #eee;
+        width: 100%;
+        justify-content: flex-end;
+        display: flex;
+    }
+</style>
+
+<div class="container-fluid py-1">
+    <div class="d-flex justify-content-between align-items-center mb-1 px-2">
+        <div>
+            <h2 class="fw-bold mb-0">Loss Prevention</h2>
+        </div>
+        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+            <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
+            <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="dashboard-card p-3">
+        <div class="d-flex justify-content-between mb-3">
+            <div class="flex-grow-1 me-3">
+                <input type="text" id="sku-search" class="form-control" placeholder="Search by SKU...">
+            </div>
+            <button id="export-btn" class="btn btn-success">
+                <i class="bi bi-file-earmark-excel me-2"></i>Export
+            </button>
+            <button id="export-audittrail-btn" class="btn btn-info ms-2">
+                <i class="bi bi-file-earmark-excel me-2"></i>Export Audit Trail
+            </button>
+        </div>
+        <div class="table-container">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>SKU</th>
+                        <th>UPC</th>
+                        <th>Description</th>
+                        <th>MMS Quantity</th>
+                        <th>Actual Onhand</th>
+                        <th>Variance Quantity</th>
+                        <th>Unit Cost</th>
+                        <th class="sortable" data-column="totalVarianceCost">Total Variance Cost</th>
+                        <th>View Slots</th>
+                    </tr>
+                </thead>
+                <tbody id="report-body">
+                    <!-- Data will be loaded here -->
+                </tbody>
+            </table>
+            
+        </div>
+
+        <div class="d-flex justify-content-end mt-3">
+            <div class="fw-bold fs-5 text-danger" id="total-variance-cost-container">
+                Total Variance Cost: <span id="total-variance-cost">0.00</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- View Slots Modal -->
+<div class="modal fade" id="viewSlotsModal" tabindex="-1" aria-labelledby="viewSlotsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="viewSlotsModalLabel">Slots for SKU</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Location</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="slots-list-body">
+                        <!-- Slot items will be loaded here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editModalLabel">Edit Slot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="edit-form">
+                    <input type="hidden" id="edit-id-hidden">
+                    <div class="row">
+
+                        <input type="hidden" class="form-control" id="edit-id" readonly>
+
+                        <div class="mb-3">
+                            <label for="edit-location" class="form-label">Location</label>
+                            <input type="text" class="form-control" id="edit-location" readonly>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-upc" class="form-label">UPC</label>
+                                <input type="text" class="form-control" id="edit-upc">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-sku" class="form-label">SKU</label>
+                                <input type="text" class="form-control" id="edit-sku">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-description" class="form-label">Description</label>
+                        <input type="text" class="form-control" id="edit-description" readonly>
+                    </div>
+                    @* <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch mb-3">
+                                <input class="form-check-input" type="checkbox" id="expiry-toggle">
+                                <label class="form-check-label" for="expiry-toggle">Add Expiry Date</label>
+                            </div>
+                        </div>
+                    </div> *@
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-lpn" class="form-label">LPN</label>
+                                <input type="text" class="form-control" id="edit-lpn">
+                                <div id="lpn-error" class="text-danger" style="display: none;">
+                                    Invalid LPN format. Must be LP-########.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Expiry Column -->
+                        <div class="col-md-6">
+                            <div class="mb-2 d-flex align-items-center justify-content-between">
+                                <label for="edit-expiry" class="form-label mb-0 fw-semibold" id="expiry-date-label">
+                                    Expiry Date
+                                </label>
+
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" id="expiry-toggle">
+                                    <label class="form-check-label ms-2" for="expiry-toggle" id="expiry-toggle-label">
+                                        With Expiry Date
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div id="expiry-date-container" style="display: none;">
+                                <input type="date" class="form-control" id="edit-expiry">
+                                <div id="expiry-error" class="text-danger" style="display: none;">
+                                    Expiry date is required.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-current-quantity" class="form-label">Current Quantity</label>
+                                <input type="number" class="form-control" id="edit-current-quantity" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-edited-quantity" class="form-label">New Quantity</label>
+                                <input type="number" class="form-control" id="edit-edited-quantity">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="save-changes-btn" disabled>Save changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="alertModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="alertModalLabel">Alert</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="alertModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const reportBody = document.getElementById('report-body');
+            const tableHeaders = document.querySelectorAll('th.sortable');
+            const slotsModalEl = document.getElementById('viewSlotsModal');
+            const slotsModal = new bootstrap.Modal(slotsModalEl);
+            const slotsListBody = document.getElementById('slots-list-body');
+            const slotsModalLabel = document.getElementById('viewSlotsModalLabel');
+            const editModalEl = document.getElementById('editModal');
+            const editModal = new bootstrap.Modal(editModalEl);
+            const skuSearch = document.getElementById('sku-search');
+            const exportBtn = document.getElementById('export-btn');
+
+            let allReportData = [];
+            let filteredReportData = [];
+            let sortColumn = 'totalVarianceCost';
+            let sortDirection = 'desc';
+            let returnToSlotsModal = false;
+
+            function formatNumber(value) {
+                if (value === null || value === undefined) return '-';
+                return new Intl.NumberFormat('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                    useGrouping: true
+                }).format(value);
+            }
+
+            function renderTable(data) {
+                reportBody.innerHTML = '';
+                if (data.length > 0) {
+                    data.forEach(item => {
+                        const viewSlotsIcon = item.sku ? `<i class="bi bi-eye view-slots-btn text-primary" data-sku="${item.sku}"></i>` : '';
+                        const row = `
+                            <tr>
+                                <td>${item.sku ?? '-'}</td>
+                                <td>${item.upc ?? 0}</td>
+                                <td>${item.description ?? 0}</td>
+                                <td>${item.systemQty ?? 0}</td>
+                                <td>${item.totalPhysicalQty ?? 0}</td>
+                                <td>${item.varianceQty ?? 0}</td>
+                                <td>${formatNumber(item.cost)}</td>
+                                <td>${formatNumber(item.totalVarianceCost)}</td>
+                                <td class="text-center">
+                                    ${viewSlotsIcon}
+                                </td>
+                            </tr>`;
+                        reportBody.insertAdjacentHTML('beforeend', row);
+                    });
+                } else {
+                    reportBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No variance data available.</td></tr>';
+                }
+
+                updateTotalVarianceCost();
+            }
+
+            function applySearchAndSort() {
+                const searchTerm = skuSearch.value.toLowerCase();
+                filteredReportData = allReportData.filter(item => {
+                    // Ensure item.sku is treated as a string for filtering
+                    return item.sku && String(item.sku).toLowerCase().includes(searchTerm);
+                });
+                sortData();
+            }
+
+            function sortData() {
+                filteredReportData.sort((a, b) => {
+                    const valA = a[sortColumn] || 0;
+                    const valB = b[sortColumn] || 0;
+                    return sortDirection === 'asc' ? valA - valB : valB - valA;
+                });
+                renderTable(filteredReportData);
+                updateSortIndicators();
+            }
+
+            function updateSortIndicators() {
+                tableHeaders.forEach(header => {
+                    header.classList.remove('sort-asc', 'sort-desc');
+                    if (header.dataset.column === sortColumn) {
+                        header.classList.add(sortDirection === 'asc' ? 'sort-asc' : 'sort-desc');
+                    }
+                });
+            }
+
+            async function loadReport() {
+                try {
+                    const response = await fetch('@Url.Action("GetVarianceCostReport", "LossPrevention")');
+                    if (!response.ok) throw new Error('Failed to fetch report data.');
+
+                    allReportData = await response.json();
+                    applySearchAndSort();
+                } catch (error) {
+                    console.error('Error loading report:', error);
+                    reportBody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Could not load report data.</td></tr>';
+                }
+            }
+
+            function exportToCsv() {
+                const headers = ['SKU', 'UPC', 'Description', 'MMS Quantity', 'Actual Onhand', 'VarianceQty', 'Cost', 'TotalVarianceCost'];
+                const rows = filteredReportData.map(item => {
+                    const rowValues = [
+                        item.sku,
+                        item.upc,
+                        item.description,
+                        item.systemQty,
+                        item.totalPhysicalQty,
+                        item.varianceQty,
+                        formatNumber(item.cost),
+                        formatNumber(item.totalVarianceCost)
+                    ];
+                    return rowValues.map(value => `"${value === '-' ? '' : value}"`).join(',');
+                });
+
+                const csvContent = [headers.join(','), ...rows].join('\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                const url = URL.createObjectURL(blob);
+                link.setAttribute('href', url);
+                link.setAttribute('download', 'Loss_Prevention_Report.csv');
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+            
+            async function exportAuditTrailToCsv() {
+                try {
+                    const response = await fetch('@Url.Action("GetAuditTrailReport", "LossPrevention")');
+                    if (!response.ok) throw new Error('Failed to fetch audit trail data.');
+
+                    const auditData = await response.json();
+                    if (!Array.isArray(auditData) || auditData.length === 0) {
+                        alert('No audit trail data to export.');
+                        return;
+                    }
+
+                    // Define CSV headers based on your AuditTrailDTO fields
+                    const headers = Object.keys(auditData[0]);
+                    const rows = auditData.map(item =>
+                        headers.map(h => `"${item[h] ?? ''}"`).join(',')
+                    );
+                    const csvContent = [headers.join(','), ...rows].join('\n');
+
+                    // Download as CSV
+                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                    const link = document.createElement('a');
+                    const url = URL.createObjectURL(blob);
+                    link.setAttribute('href', url);
+                    link.setAttribute('download', 'LossPrevention_AuditTrail.csv');
+                    link.style.visibility = 'hidden';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } catch (error) {
+                    alert('Error exporting audit trail: ' + error.message);
+                }
+            }
+            
+            function isLpnValid(lpn) {
+                if (lpn.trim() === '' || lpn.trim() === '-') {
+                    $('#lpn-error').hide();
+                    return true; // treat as empty/optional
+                }
+                const lpnRegex = /^LP-\d{8}$/;
+                const isValid = lpnRegex.test(lpn);
+                $('#lpn-error').text('Invalid LPN format. Must be LP-########.');
+                $('#lpn-error').toggle(!isValid);
+                return isValid;
+            }
+
+            function updateTotalVarianceCost() {
+                const total = filteredReportData.reduce((sum, item) => sum + (item.totalVarianceCost || 0), 0);
+                document.getElementById('total-variance-cost').textContent = formatNumber(total);
+            }
+
+            function validateModalInputs() {
+                const upc = $('#edit-upc').val();
+                const sku = $('#edit-sku').val();
+                const description = $('#edit-description').val();
+                const editedQuantity = $('#edit-edited-quantity').val();
+                const lpn = $('#edit-lpn').val();
+                const expiryToggle = $('#expiry-toggle').is(':checked');
+                const expiryDate = $('#edit-expiry').val();
+
+                // LPN validation
+                let lpnValid = true;
+                if (lpn.trim() !== '') {
+                    lpnValid = /^LP-\d{8}$/.test(lpn);
+                    $('#lpn-error').toggle(!lpnValid);
+                } else {
+                    $('#lpn-error').hide();
+                }
+
+                // Expiry date validation
+                let expiryValid = true;
+                if (expiryToggle) {
+                    expiryValid = expiryDate.trim() !== '';
+                    $('#expiry-error').toggle(!expiryValid);
+                } else {
+                    $('#expiry-error').hide();
+                }
+
+                // New Quantity validation
+                let quantityValid = true;
+                let quantityErrorMsg = '';
+                if (
+                    editedQuantity.trim() === '' ||
+                    editedQuantity === '0' ||
+                    editedQuantity === '00' ||
+                    isNaN(editedQuantity) ||
+                    parseInt(editedQuantity, 10) <= 0
+                ) {
+                    quantityValid = false;
+                    quantityErrorMsg = 'Invalid number';
+                }
+                // Show/hide error message for quantity
+                if ($('#quantity-error').length === 0) {
+                    $('#edit-edited-quantity').after('<div id="quantity-error" class="text-danger" style="display:none;"></div>');
+                }
+                $('#quantity-error').text(quantityErrorMsg).toggle(!quantityValid);
+
+                const isUpcValid = upc.trim() !== '';
+                const isItemDetailsValid = sku.trim() !== '' && description.trim() !== '';
+
+                const isValid = isUpcValid && isItemDetailsValid && quantityValid && lpnValid && expiryValid;
+                $('#save-changes-btn').prop('disabled', !isValid);
+            }
+
+            async function fetchItemDetails() {
+                const upc = $('#edit-upc').val();
+                $('#edit-description, #edit-sku').val('');
+                if (!upc) {
+                    validateModalInputs();
+                    return;
+                }
+                try {
+                    const response = await fetch(`@Url.Action("GetItemDetailsByUpc", "LossPrevention")?upc=${upc}`);
+                    if (!response.ok) {
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                        return;
+                    }
+                    const data = await response.json();
+                    $('#edit-description').val(data.description);
+                    $('#edit-sku').val(data.sku || '');
+                } catch (error) {
+                    showAlert('Error', 'Error fetching item details.');
+                } finally {
+                    validateModalInputs();
+                }
+            }
+
+            async function fetchSkuDetails() {
+                const sku = $('#edit-sku').val();
+                $('#edit-description, #edit-upc').val('');
+                if (!sku) {
+                    validateModalInputs();
+                    return;
+                }
+                try {
+                    const response = await fetch(`@Url.Action("GetProductDetailsBySku", "LossPrevention")?sku=${sku}`);
+                    if (!response.ok) {
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                        return;
+                    }
+                    const data = await response.json();
+                    $('#edit-description').val(data.description);
+                    $('#edit-upc').val(data.upc || '');
+                } catch (error) {
+                    showAlert('Error', 'Error fetching SKU details.');
+                } finally {
+                    validateModalInputs();
+                }
+            }
+            
+            function showAlert(title, message) {
+                $('#alertModalLabel').text(title || 'Alert');
+                $('#alertModalBody').html(message || '');
+                var alertModal = new bootstrap.Modal(document.getElementById('alertModal'));
+                alertModal.show();
+            }
+
+            function validateModalInputs() {
+                const upc = $('#edit-upc').val();
+                const sku = $('#edit-sku').val();
+                const description = $('#edit-description').val();
+                const editedQuantity = $('#edit-edited-quantity').val();
+                const lpn = $('#edit-lpn').val();
+                const expiryToggle = $('#expiry-toggle').is(':checked');
+                const expiryDate = $('#edit-expiry').val();
+
+                // LPN validation
+                let lpnValid = true;
+                if (lpn.trim() !== '') {
+                    lpnValid = /^LP-\d{8}$/.test(lpn);
+                    $('#lpn-error').toggle(!lpnValid);
+                } else {
+                    $('#lpn-error').hide();
+                }
+
+                // Expiry date validation
+                let expiryValid = true;
+                if (expiryToggle) {
+                    expiryValid = expiryDate.trim() !== '';
+                    $('#expiry-error').toggle(!expiryValid);
+                } else {
+                    $('#expiry-error').hide();
+                }
+
+                // New Quantity validation
+                let quantityValid = true;
+                let quantityErrorMsg = '';
+                if (
+                    editedQuantity.trim() === '' ||
+                    editedQuantity === '0' ||
+                    editedQuantity === '00' ||
+                    isNaN(editedQuantity) ||
+                    parseInt(editedQuantity, 10) <= 0
+                ) {
+                    quantityValid = false;
+                    quantityErrorMsg = 'Invalid number';
+                }
+                // Show/hide error message for quantity
+                if ($('#quantity-error').length === 0) {
+                    $('#edit-edited-quantity').after('<div id="quantity-error" class="text-danger" style="display:none;"></div>');
+                }
+                $('#quantity-error').text(quantityErrorMsg).toggle(!quantityValid);
+
+                const isUpcValid = upc.trim() !== '';
+                const isItemDetailsValid = sku.trim() !== '' && description.trim() !== '';
+
+                const isValid = isUpcValid && isItemDetailsValid && quantityValid && lpnValid && expiryValid;
+                $('#save-changes-btn').prop('disabled', !isValid);
+            }
+
+            // Attach event handlers for SKU input
+            $('#edit-sku').on('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    fetchSkuDetails();
+                }
+            }).on('blur', fetchSkuDetails);
+
+            skuSearch.addEventListener('input', applySearchAndSort);
+            exportBtn.addEventListener('click', exportToCsv);
+            document.getElementById('export-audittrail-btn').addEventListener('click', exportAuditTrailToCsv);
+
+            tableHeaders.forEach(header => {
+                header.addEventListener('click', () => {
+                    const column = header.dataset.column;
+                    if (sortColumn === column) {
+                        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        sortColumn = column;
+                        sortDirection = 'desc';
+                    }
+                    sortData();
+                });
+            });
+
+            reportBody.addEventListener('click', async function (e) {
+                if (e.target.classList.contains('view-slots-btn')) {
+                    const sku = e.target.dataset.sku;
+                    if (!sku) return; // Do not open modal if SKU is missing
+                    slotsModalLabel.textContent = `Slots for SKU: ${sku}`;
+                    slotsListBody.innerHTML = '<tr><td colspan="2" class="text-center">Loading...</td></tr>';
+                    slotsModal.show();
+
+                    try {
+                        const response = await fetch(`@Url.Action("GetSlotsForSku", "LossPrevention")?sku=${sku}`);
+                        if (!response.ok) throw new Error('Could not fetch slots.');
+
+                        const slots = await response.json();
+                        slotsListBody.innerHTML = '';
+                        if (slots.length > 0) {
+                            slots.forEach(slot => {
+                                const tableRow = `
+                                    <tr>
+                                        <td>${slot.location}</td>
+                                        <td><button class="btn btn-sm btn-outline-primary edit-slot-btn" data-id="${slot.id}">Edit</button></td>
+                                    </tr>`;
+                                slotsListBody.insertAdjacentHTML('beforeend', tableRow);
+                            });
+                        } else {
+                            slotsListBody.innerHTML = '<tr><td colspan="2" class="text-center text-muted">No slots found for this SKU.</td></tr>';
+                        }
+                    } catch (error) {
+                        console.error('Error fetching slots:', error);
+                        slotsListBody.innerHTML = '<tr><td colspan="2" class="text-center text-danger">Could not load slots.</td></tr>';
+                    }
+                }
+            });
+
+            slotsListBody.addEventListener('click', async function (e) {
+                if (e.target.classList.contains('edit-slot-btn')) {
+                    const id = e.target.dataset.id;
+                    const response = await fetch(`@Url.Action("GetSlotDetails", "LossPrevention")?id=${id}`);
+                    const data = await response.json();
+
+                    $('#edit-id').val(data.id);
+                    $('#edit-id-hidden').val(data.id);
+                    $('#edit-location').val(data.location);
+                    $('#edit-upc').val(data.upc || '');
+                    $('#edit-sku').val(data.sku || '');
+                    $('#edit-description').val(data.description || '');
+                    $('#edit-lpn').val(data.lpn || '');
+                    $('#edit-current-quantity').val(data.quantity);
+                    $('#edit-edited-quantity').val(data.quantity);
+
+                    // Expiry toggle logic: disable only if ends with -1 and exists in PickingSlots
+                    const location = $('#edit-location').val();
+                    if (location && location.trim().endsWith('-1')) {
+                        $.get('@Url.Action("IsPickingSlot", "LossPrevention")', { location: location }, function (exists) {
+                            if (exists) {
+                                $('#expiry-toggle').prop('checked', false).prop('disabled', true);
+                                $('#expiry-date-container').hide();
+                                $('#expiry-date-label').hide();
+                                $('#edit-expiry').val('');
+                            } else {
+                                $('#expiry-toggle').prop('disabled', false).prop('checked', true);
+                                $('#expiry-date-container').show();
+                                $('#expiry-date-label').show();
+                                if (data.expiryDate) {
+                                    $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
+                                } else {
+                                    $('#edit-expiry').val('');
+                                }
+                            }
+                        });
+                    } else {
+                        $('#expiry-toggle').prop('disabled', false).prop('checked', true);
+                        $('#expiry-date-container').show();
+                        $('#expiry-date-label').show();
+                        if (data.expiryDate) {
+                            $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
+                        } else {
+                            $('#edit-expiry').val('');
+                        }
+                    }
+
+                    validateModalInputs();
+                    returnToSlotsModal = true;
+                    slotsModal.hide();
+                    editModal.show();
+                }
+            });
+
+            editModalEl.addEventListener('hidden.bs.modal', function () {
+                if (returnToSlotsModal) {
+                    slotsModal.show();
+                    returnToSlotsModal = false;
+                }
+            });
+
+            $('#save-changes-btn').on('click', async function () {
+                
+                const upc = $('#edit-upc').val();
+                const sku = $('#edit-sku').val();
+                const description = $('#edit-description').val();
+                const lpn = $('#edit-lpn').val();
+                const id = $('#edit-id-hidden').val(); 
+
+                // Validation for UPC and SKU
+                if (!upc || description.trim() === '') {
+                    showAlert('Invalid', 'Does not exist. Please try again.');
+                    return;
+                }
+                if (!sku || description.trim() === '') {
+                    showAlert('Invalid', 'Does not exist. Please try again.');
+                    return;
+                }
+                
+                if (!isLpnValid(lpn)) {
+                    $('#lpn-error').text('Invalid LPN format. Must be LP-########.').show();
+                    return;
+                }
+
+                if (lpn && lpn.trim() !== '-') {
+                    const checkUrl = '@Url.Action("IsLpnUnique", "LossPrevention")' + `?lpn=${encodeURIComponent(lpn)}&excludeId=${id}`;
+                    const resp = await fetch(checkUrl);
+                    const isUnique = await resp.json();
+                    if (!isUnique) {
+                        $('#lpn-error').text('LPN already exists in another slot.').show();
+                        return;
+                    }
+                }
+
+                const payload = {
+                    id: parseInt($('#edit-id-hidden').val()),
+                    upc: $('#edit-upc').val() ? parseInt($('#edit-upc').val()) : null,
+                    sku: $('#edit-sku').val() ? parseInt($('#edit-sku').val()) : null,
+                    lpn: $('#edit-lpn').val(),
+                    editedQuantity: $('#edit-edited-quantity').val() ? parseInt($('#edit-edited-quantity').val()) : null,
+                    quantity: $('#edit-current-quantity').val() ? parseInt($('#edit-current-quantity').val()) : null,
+                    expiryDate: $('#expiry-toggle').is(':checked') && $('#edit-expiry').val() ? new Date($('#edit-expiry').val()).toISOString() : null
+                };
+
+                await fetch('@Url.Action("UpdateSlot", "LossPrevention")', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                editModal.hide();
+                loadReport(); // Refresh main report
+            });
+            
+            $('#edit-lpn').on('input', function() {
+                $('#lpn-error').hide();
+                validateModalInputs();
+            });
+
+            $('#edit-upc').on('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    fetchItemDetails();
+                }
+            }).on('blur', fetchItemDetails);
+             $('#edit-lpn, #edit-edited-quantity, #edit-expiry').on('input', validateModalInputs);
+             
+             $('#expiry-toggle').on('change', function() {
+                if (this.checked) {
+                    $('#expiry-toggle-label').text('With Expiry Date');
+                    $('#expiry-date-label').show();
+                    $('#expiry-date-container').show();
+                } else {
+                    $('#expiry-toggle-label').text('No Expiry Date');
+                    $('#expiry-date-label').hide();
+                    $('#expiry-date-container').hide();
+                    $('#edit-expiry').val('');
+                }
+                validateModalInputs();
+            });
+
+            loadReport();
+        });
+    </script>
+}

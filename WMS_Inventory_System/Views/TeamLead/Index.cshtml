@@ -1,0 +1,492 @@
+﻿@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    ViewData["Title"] = "Team Leader";
+    var userRole = HttpContextAccessor.HttpContext?.Session.GetString("UserRole");
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    body {
+        background-color: #f4f7f6;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .dashboard-card {
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        background: white;
+        margin-bottom: 1.5rem;
+    }
+
+    .table-container {
+        max-height: 500px;
+        overflow-y: auto;
+        border-radius: 8px;
+    }
+
+    .table thead th {
+        position: sticky;
+        top: 0;
+        background-color: #f8f9fa;
+        z-index: 10;
+        border-bottom: 2px solid #dee2e6;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+    }
+
+    .select2-container {
+        width: 100% !important;
+    }
+
+    .select2-container--bootstrap-5 .select2-selection--multiple {
+        min-height: 38px !important;
+        max-height: 38px !important;
+        overflow: hidden !important;
+        border-color: #dee2e6 !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    .select2-selection__rendered {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        padding: 0 8px !important;
+    }
+
+    .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__choice {
+        font-size: 0.75rem !important;
+        margin: 0 2px !important;
+        flex: 0 0 auto !important;
+        background-color: #e9ecef !important;
+    }
+
+    .select2-search.select2-search--inline {
+        display: none !important;
+    }
+
+    .select-all-buttons {
+        background: #f8f9fa;
+        border-bottom: 1px solid #eee;
+    }
+
+    .nav-tabs {
+        border-bottom: 2px solid #dee2e6;
+    }
+
+        .nav-tabs .nav-link {
+            border: none;
+            font-weight: 600;
+            color: #6c757d;
+            padding: 12px 20px;
+        }
+
+            .nav-tabs .nav-link.active {
+                color: #0d6efd;
+                border-bottom: 3px solid #0d6efd;
+                background: transparent;
+            }
+
+    .status-badge {
+        padding: 0.4em 0.8em;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    canvas {
+        cursor: pointer;
+    }
+
+    .select2-container--open .select2-dropdown--above {
+        margin-top: 38px !important;
+        top: 0;
+    }
+
+    #progress-variance, #picking-slots {
+        position: relative;
+    }
+
+    .loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.7);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 20;
+        border-radius: 12px;
+    }
+</style>
+
+<div class="container-fluid py-1">
+    <div class="d-flex justify-content-between align-items-center mb-1 px-2">
+        <div>
+            <h2 class="fw-bold mb-0">Team Leader</h2>
+        </div>
+        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+            <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
+            <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
+            </form>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-4" id="teamLeadTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active" id="picking-slots-tab" data-bs-toggle="tab" data-bs-target="#picking-slots" type="button">Picking Slots</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" id="progress-variance-tab" data-bs-toggle="tab" data-bs-target="#progress-variance" type="button">Progress & Variance</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="picking-slots" role="tabpanel">
+            <div class="loading-overlay" style="display: none;">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+            <div class="dashboard-card p-4 border-top border-primary border-4 mb-4">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Status</label>
+                        <select class="form-select shadow-none" id="slot-status-filter">
+                            <option value="All">All</option>
+                            <option value="Open">Open</option>
+                            <option value="Closed">Closed</option>
+                        </select>
+                    </div>
+                    <div class="col-md-9">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Blocks</label>
+                        <select class="form-select shadow-none" id="slot-block-filter" multiple="multiple"></select>
+                    </div>
+                </div>
+            </div>
+            <div class="row g-4">
+                <div class="col-lg-4 text-center">
+                    <div class="dashboard-card p-4 h-100">
+                        <h6 class="text-muted fw-bold text-uppercase small mb-4">Picking Status</h6>
+                        <div style="max-width: 250px; margin: 0 auto;">
+                            <canvas id="pickingStatusChart"></canvas>
+                        </div>
+                        <div id="chartSummary" class="mt-4 p-3 bg-light rounded-3 d-flex justify-content-around fw-bold small"></div>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div id="slotsTableContainer" class="dashboard-card h-100" style="display: none;">
+                        <div class="card-header bg-white py-3 border-0"><h5 class="mb-0 fw-bold" id="slotsTableTitle">Slots</h5></div>
+                        <div class="table-container px-3 pb-3">
+                            <table class="table table-hover">
+                                <thead><tr><th class="py-3">Slot Number</th></tr></thead>
+                                <tbody id="slotsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="progress-variance" role="tabpanel">
+            <div class="loading-overlay" style="display: none;">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+            <div class="dashboard-card p-4 border-top border-primary border-4 mb-4">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Status</label>
+                        <select class="form-select shadow-none" id="variance-status-filter">
+                            <option value="All">All</option>
+                            <option value="Verified">Verified</option>
+                            <option value="For Verification" selected>For Verification</option>
+                        </select>
+                    </div>
+                    <div class="col-md-9">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Blocks</label>
+                        <select class="form-select shadow-none" id="variance-block-filter" multiple="multiple"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-4 text-center">
+                    <div class="dashboard-card p-4 h-100">
+                        <h6 class="text-muted fw-bold text-uppercase small mb-4">Variance</h6>
+                        <div style="max-width: 250px; margin: 0 auto;">
+                            <canvas id="varianceStatusChart"></canvas>
+                        </div>
+                        <div id="varianceChartSummary" class="mt-4 p-3 bg-light rounded-3 d-flex justify-content-around fw-bold small"></div>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div id="varianceTableContainer" class="dashboard-card h-100" style="display: none;">
+                        <div class="card-header bg-white py-3 border-0"><h5 id="varianceTableTitle" class="mb-0 fw-bold">Reports</h5></div>
+                        <div class="table-container px-3 pb-3">
+                            <table class="table table-hover align-middle">
+                                <thead>
+                                    <tr><th class="py-3">Slot Number</th><th class="py-3">SKU</th><th class="py-3">Verified By</th><th class="py-3">Verified Date</th></tr>
+                                </thead>
+                                <tbody id="varianceTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <script>
+        $(document).ready(function () {
+            let pickingChart, varianceChart;
+
+            function showLoader(tabId) {
+                $(`${tabId} .loading-overlay`).show();
+            }
+
+            function hideLoader(tabId) {
+                $(`${tabId} .loading-overlay`).hide();
+            }
+
+            async function fetchAndDisplaySlots() {
+                showLoader('#picking-slots');
+                const status = $('#slot-status-filter').val();
+                const selectedBlocks = $('#slot-block-filter').val() || [];
+
+                let url = status === 'Open' ? '@Url.Action("GetOpenSlots", "TeamLead")' :
+                          status === 'Closed' ? '@Url.Action("GetClosedSlots", "TeamLead")' :
+                          '@Url.Action("GetAllSlots", "TeamLead")';
+                try {
+                    const params = new URLSearchParams();
+                    if (selectedBlocks.length > 0) selectedBlocks.forEach(b => params.append('blockFilters', b));
+                    else params.append('blockFilters', 'All');
+
+                    const response = await fetch(`${url}?${params.toString()}`);
+                    const slots = await response.json();
+
+                    const blockText = selectedBlocks.length > 0 ? selectedBlocks.join(', ') : 'All Blocks';
+                    $('#slotsTableTitle').text(`${blockText} / ${status} Slots`);
+                    $('#slotsTableBody').empty();
+                    if (slots.length > 0) {
+                        slots.forEach(s => $('#slotsTableBody').append(`<tr><td class="text-primary fw-bold">${s || '-'}</td></tr>`));
+                    } else {
+                        $('#slotsTableBody').append('<tr><td class="text-muted">No records.</td></tr>');
+                    }
+                    $('#slotsTableContainer').show();
+                } catch (e) { console.error(e); }
+                finally { hideLoader('#picking-slots'); }
+            }
+
+            async function fetchAndDisplayVariance() {
+                showLoader('#progress-variance');
+                const status = $('#variance-status-filter').val();
+                const selectedBlocks = $('#variance-block-filter').val() || [];
+                let url = status === 'Verified' ? '@Url.Action("GetVerifiedVariance", "TeamLead")' :
+                          status === 'For Verification' ? '@Url.Action("GetForVerificationVariance", "TeamLead")' :
+                          '@Url.Action("GetAllVariance", "TeamLead")';
+                try {
+                    const params = new URLSearchParams();
+                    if (selectedBlocks.length > 0) selectedBlocks.forEach(b => params.append('blockFilters', b));
+                    else params.append('blockFilters', 'All');
+
+                    const response = await fetch(`${url}?${params.toString()}`);
+                    const variances = await response.json();
+
+                    const blockText = selectedBlocks.length > 0 ? selectedBlocks.join(', ') : 'All Blocks';
+                    $('#varianceTableTitle').text(`${blockText} / ${status} Reports`);
+                    $('#varianceTableBody').empty();
+
+                    if (variances.length > 0) {
+                        variances.forEach(v => {
+                            const isPending = v.isPending || v.verifiedBy === '-';
+                            const statusClass = isPending ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success';
+                            const verifiedDate = v.verifiedDateTime ? new Date(v.verifiedDateTime).toLocaleDateString() : '-';
+                            $('#varianceTableBody').append(`
+                                <tr>
+                                    <td class="fw-bold">${v.slotNo || '-'}</td>
+                                    <td><code class="text-dark">${v.sku || '-'}</code></td>
+                                    <td><span class="status-badge ${statusClass} border">${v.verifiedBy || '-'}</span></td>
+                                    <td>${verifiedDate}</td>
+                                </tr>`);
+                        });
+                    } else {
+                        $('#varianceTableBody').append('<tr><td colspan="4" class="text-muted text-center py-3">No data.</td></tr>');
+                    }
+                    $('#varianceTableContainer').show();
+                } catch (e) { console.error(e); }
+                finally { hideLoader('#progress-variance'); }
+            }
+            
+            function initializeSelect2(selector, parent, selectAllBtnId, deselectAllBtnId) {
+                $(selector).select2({
+                    theme: "bootstrap-5",
+                    placeholder: 'Select Blocks',
+                    closeOnSelect: false,
+                    width: '100%',
+                    dropdownParent: $(parent)
+                }).on('select2:open', function () {
+                    const buttonsContainerId = `${parent.replace('#', '')}-buttons`;
+                    if ($('.select2-dropdown .select-all-buttons').length === 0) {
+                        const buttons = $(`
+                            <div class="select-all-buttons p-2 d-flex justify-content-end gap-2" id="${buttonsContainerId}">
+                                <button type="button" id="${buttonsContainerId}-ok" class="btn btn-sm btn-primary ms-2">Ok</button>
+                                <button type="button" id="${selectAllBtnId}" class="btn btn-sm btn-outline-secondary">Select All</button>
+                                <button type="button" id="${deselectAllBtnId}" class="btn btn-sm btn-outline-secondary">Deselect All</button>
+                            </div>`);
+                        $('.select2-dropdown').prepend(buttons);
+
+                        $(`#${selectAllBtnId}`).on('click', function () {
+                            $(selector).find('option').prop('selected', true).parent().trigger('change');
+                        });
+
+                        $(`#${deselectAllBtnId}`).on('click', function () {
+                            $(selector).find('option').prop('selected', false).parent().trigger('change');
+                            $(selector).select2('close');
+                            $(':focus').blur();
+                        });
+
+                        // Okay button: close the dropdown
+                        $(`#${buttonsContainerId}-ok`).on('click', function () {
+                            $(selector).select2('close');
+                        });
+                    }
+                });
+
+                // Close dropdown when clicking outside
+                $(document).on('mousedown.select2close', function (e) {
+                    const $dropdown = $('.select2-dropdown');
+                    if ($dropdown.length && !$dropdown.is(e.target) && $dropdown.has(e.target).length === 0) {
+                        $(selector).select2('close');
+                    }
+                });
+            }
+
+            async function initBlockFilters() {
+                showLoader('#picking-slots');
+                showLoader('#progress-variance');
+
+                try {
+                    const slotsResponse = await fetch('@Url.Action("GetBlocks", "TeamLead")');
+                    const slotsBlocks = await slotsResponse.json();
+                    const slotBlockOptions = slotsBlocks.map(b => new Option(b, b));
+                    $('#slot-block-filter').empty().append(...slotBlockOptions.map(o => o.cloneNode(true)));
+                    initializeSelect2('#slot-block-filter', '#picking-slots', 'selectAllSlots', 'deselectAllSlots');
+
+                    const varianceResponse = await fetch('@Url.Action("GetBlocksPV", "TeamLead")');
+                    const varianceBlocks = await varianceResponse.json();
+                    const varianceBlockOptions = varianceBlocks.map(b => new Option(b, b));
+                    $('#variance-block-filter').empty().append(...varianceBlockOptions.map(o => o.cloneNode(true)));
+                    initializeSelect2('#variance-block-filter', '#progress-variance', 'selectAllVariance', 'deselectAllVariance');
+                } catch (e) {
+                    console.error(e);
+                } finally {
+                    hideLoader('#picking-slots');
+                    hideLoader('#progress-variance');
+                }
+            }
+
+            async function initCharts() {
+                showLoader('#picking-slots');
+                showLoader('#progress-variance');
+                try {
+                    const selectedSlotBlocks = $('#slot-block-filter').val() || [];
+                    const pParams = new URLSearchParams();
+                    if (selectedSlotBlocks.length > 0) selectedSlotBlocks.forEach(b => pParams.append('blockFilters', b));
+                    else pParams.append('blockFilters', 'All');
+
+                    const pRes = await fetch(`@Url.Action("GetPickingStatusCounts", "TeamLead")?${pParams.toString()}`);
+                    const pData = await pRes.json();
+                    $('#chartSummary').html(`<span class="text-danger">Open: ${pData.open}</span> <span class="text-success">Closed: ${pData.closed}</span>`);
+
+                    if (pickingChart) pickingChart.destroy();
+                    pickingChart = new Chart(document.getElementById('pickingStatusChart'), {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Open', 'Closed'],
+                            datasets: [{ data: [pData.open, pData.closed], backgroundColor: ['#ff6384', '#198754'], borderWidth: 0 }]
+                        },
+                        options: {
+                            cutout: '70%',
+                            plugins: { legend: { display: false } },
+                            onClick: (e, elements) => {
+                                if (elements.length > 0) {
+                                    const i = elements[0].index;
+                                    $('#slot-status-filter').val(pickingChart.data.labels[i]).trigger('change');
+                                }
+                            }
+                        }
+                    });
+
+                    const selectedVarianceBlocks = $('#variance-block-filter').val() || [];
+                    const vParams = new URLSearchParams();
+                    if (selectedVarianceBlocks.length > 0) selectedVarianceBlocks.forEach(b => vParams.append('blockFilters', b));
+                    else vParams.append('blockFilters', 'All');
+
+                    const vRes = await fetch(`@Url.Action("GetVarianceChartData", "TeamLead")?${vParams.toString()}`);
+                    const vData = await vRes.json();
+                    $('#varianceChartSummary').html(`<span class="text-success">Verified: ${vData.counts[0]}</span> <span class="text-danger">For Verification: ${vData.counts[1]}</span>`);
+
+                    if (varianceChart) varianceChart.destroy();
+                    varianceChart = new Chart(document.getElementById('varianceStatusChart'), {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Verified', 'For Verification'],
+                            datasets: [{ data: vData.counts, backgroundColor: ['#198754', '#ff6384'], borderWidth: 0 }]
+                        },
+                        options: {
+                            cutout: '70%',
+                            plugins: { legend: { display: false } },
+                            onClick: (e, elements) => {
+                                if (elements.length > 0) {
+                                    const i = elements[0].index;
+                                    $('#variance-status-filter').val(varianceChart.data.labels[i]).trigger('change');
+                                }
+                            }
+                        }
+                    });
+                } catch (e) { console.error(e); }
+                finally {
+                    hideLoader('#picking-slots');
+                    hideLoader('#progress-variance');
+                }
+            }
+
+            $('#slot-status-filter').on('change', fetchAndDisplaySlots);
+            $('#variance-status-filter').on('change', fetchAndDisplayVariance);
+
+            $('#variance-block-filter').on('change', () => {
+                fetchAndDisplayVariance();
+                initCharts();
+            });
+
+            $('#slot-block-filter').on('change', () => {
+                fetchAndDisplaySlots();
+                initCharts();
+            });
+
+            initBlockFilters().then(() => {
+                initCharts();
+                fetchAndDisplaySlots();
+                fetchAndDisplayVariance();
+            });
+        });
+    </script>
+}

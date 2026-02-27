@@ -1,0 +1,945 @@
+﻿@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    ViewData["Title"] = "Post Audit";
+    var userRole = HttpContextAccessor.HttpContext?.Session.GetString("UserRole");
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    body {
+        background-color: #f4f7f6;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .dashboard-card {
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        background: white;
+        margin-bottom: 1.5rem;
+    }
+
+    .table-container {
+        max-height: 500px; /* Adjusted height */
+        overflow-y: auto;
+        border-radius: 8px;
+    }
+
+    .table thead th {
+        position: sticky;
+        top: 0;
+        background-color: #f8f9fa;
+        z-index: 10;
+        border-bottom: 2px solid #dee2e6;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+    }
+
+    .nav-tabs {
+        border-bottom: 2px solid #dee2e6;
+    }
+
+        .nav-tabs .nav-link {
+            border: none;
+            font-weight: 600;
+            color: #6c757d;
+            padding: 12px 20px;
+        }
+
+            .nav-tabs .nav-link.active {
+                color: #0d6efd;
+                border-bottom: 3px solid #0d6efd;
+                background: transparent;
+            }
+
+    #confirmation-details table th {
+        font-weight: 600;
+        width: 160px;
+        text-align: right;
+    }
+
+    #confirmation-details table td {
+        text-align: left;
+    }
+</style>
+
+<div class="container-fluid py-1">
+    <div class="d-flex justify-content-between align-items-center mb-1 px-2">
+        <div>
+            <h2 class="fw-bold mb-0">Post Audit</h2>
+        </div>
+        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+            <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
+            <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
+            </form>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" id="auditTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active" id="all-slots-tab" data-bs-toggle="tab" data-bs-target="#all-slots" type="button">Search With Inventory</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" id="vacant-slots-tab" data-bs-toggle="tab" data-bs-target="#vacant-slots" type="button">Search All Vacant</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- All Slots Tab -->
+        <div class="tab-pane fade show active" id="all-slots" role="tabpanel">
+            <div class="dashboard-card p-3 mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-9">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Search by SKU</label>
+                        <input type="text" id="all-slots-search" class="form-control shadow-none" placeholder="Enter SKU">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Status</label>
+                        <select class="form-select shadow-none" id="status-filter">
+                            <option value="All">All</option>
+                            <option value="Verified">Verified</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div id="all-slots-table-container" class="dashboard-card" style="display: none;">
+                <div class="table-container">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th class="py-3">Location</th>
+                                <th class="py-3">UPC</th>
+                                <th class="py-3">SKU</th>
+                                <th class="py-3">Description</th>
+                                <th class="py-3">LPN</th>
+                                @* <th class="py-3">Expiry Date</th> *@
+                                <th class="py-3">Quantity</th>
+@*                                 <th class="py-3">Edited Qty</th>
+ *@                             <th class="py-3">Status</th>
+                                <th class="py-3">Date Audited</th>
+                                <th class="py-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="all-slots-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vacant Slots Tab -->
+        <div class="tab-pane fade" id="vacant-slots" role="tabpanel">
+            <div class="dashboard-card p-3 mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Search by Location</label>
+                        <input type="text" id="vacant-slots-search" class="form-control shadow-none" placeholder="Enter Location (e.g., Block-Side)">
+                    </div>
+                </div>
+            </div>
+            <div id="vacant-slots-table-container" class="dashboard-card" style="display: none;">
+                <div class="table-container">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th class="py-3">Location</th>
+                                <th class="py-3">UPC</th>
+                                <th class="py-3">SKU</th>
+                                <th class="py-3">Description</th>
+                                <th class="py-3">LPN</th>
+                                @* <th class="py-3">Expiry Date</th> *@
+                                <th class="py-3">Quantity</th>
+                                @* <th class="py-3">Edited Qty</th> *@
+                                <th class="py-3">Status</th>
+                                <th class="py-3">Date Created</th>
+                                <th class="py-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="vacant-slots-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editModalLabel">Edit Slot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="edit-form">
+                    <input type="hidden" id="edit-id">
+                    <input type="hidden" id="edit-original-location">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-location" class="form-label">Location</label>
+                                <input type="text" class="form-control" id="edit-location" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-upc" class="form-label">UPC</label>
+                                <input type="text" class="form-control" id="edit-upc">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-sku" class="form-label">SKU</label>
+                        <input type="text" class="form-control" id="edit-sku">
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-description" class="form-label">Description</label>
+                        <input type="text" class="form-control" id="edit-description" readonly>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-lpn" class="form-label">LPN</label>
+                                <input type="text" class="form-control" id="edit-lpn">
+                                <div id="lpn-error" class="text-danger" style="display: none;">
+                                    Invalid LPN format. Must be LP-########.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Expiry Column -->
+                        <div class="col-md-6">
+                            <div class="mb-2 d-flex align-items-center justify-content-between">
+                                <label for="edit-expiry" class="form-label mb-0 fw-semibold" id="expiry-date-label">
+                                    Expiry Date
+                                </label>
+
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" id="expiry-toggle">
+                                    <label class="form-check-label ms-2" for="expiry-toggle" id="expiry-toggle-label">
+                                        With Expiry Date
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div id="expiry-date-container" style="display: none;">
+                                <input type="date" class="form-control" id="edit-expiry">
+                                <div id="expiry-error" class="text-danger" style="display: none;">
+                                    Expiry date is required.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-quantity" class="form-label">Current Quantity</label>
+                                <input type="number" class="form-control" id="edit-quantity" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="edit-edited-quantity" class="form-label">New Quantity</label>
+                                <input type="number" class="form-control" id="edit-edited-quantity">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="save-changes-btn">Save changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmationModalLabel">Confirm Changes</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Please confirm you want to save the following changes:</p>
+                <div id="confirmation-details"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirm-save-btn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Alert Modal -->
+<div class="modal fade" id="alertModal" tabindex="-1" aria-labelledby="alertModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="alertModalLabel">Alert</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="alertModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm Slot Modal -->
+<div class="modal fade" id="confirmSlotModal" tabindex="-1" aria-labelledby="confirmSlotModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmSlotModalLabel">Confirm Slot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="confirmSlotMessage">Are you sure you want to confirm this slot?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmSlotBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(255,255,255,0.7); z-index:9999; align-items:center; justify-content:center;">
+    <div class="spinner-border text-primary" style="width:4rem; height:4rem;" role="status">
+        <span class="visually-hidden">Loading...</span>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const loadingOverlay = document.getElementById('loading-overlay');
+
+            let confirmSlotId = null;
+                    let currentAction = null;
+        let actionSlotId = null;
+
+            const confirmSlotModal = new bootstrap.Modal(document.getElementById('confirmSlotModal'), {
+                backdrop: 'static',
+                keyboard: false
+            });
+
+            const confirmSlotBtn = document.getElementById('confirmSlotBtn');
+
+            
+            function showLoader() {
+                loadingOverlay.style.display = 'flex';
+            }
+
+            function hideLoader() {
+                loadingOverlay.style.display = 'none';
+            }
+            
+            function showAlert(title, message) {
+                document.getElementById('alertModalLabel').textContent = title || 'Alert';
+                document.getElementById('alertModalBody').textContent = message || '';
+                const alertModal = new bootstrap.Modal(document.getElementById('alertModal'), {
+                    backdrop: 'static',
+                    keyboard: false
+                });
+                alertModal.show();
+            }
+
+                    const allSlotsTableBody = document.getElementById('all-slots-table-body');
+                    const vacantSlotsTableBody = document.getElementById('vacant-slots-table-body');
+                    const allSlotsSearch = document.getElementById('all-slots-search');
+                    const vacantSlotsSearch = document.getElementById('vacant-slots-search');
+                    const statusFilter = document.getElementById('status-filter');
+                    const allSlotsTableContainer = document.getElementById('all-slots-table-container');
+                    const vacantSlotsTableContainer = document.getElementById('vacant-slots-table-container');
+
+                    const editModalElement = document.getElementById('editModal');
+                    
+                    const editModal = new bootstrap.Modal(editModalElement, {
+                        backdrop: 'static',
+                        keyboard: false
+                    });
+
+                    let confirmFromEdit = false;
+
+                    const saveChangesBtn = document.getElementById('save-changes-btn');
+                    const editSkuInput = document.getElementById('edit-sku');
+                    const editDescriptionInput = document.getElementById('edit-description');
+                    const editUpcInput = document.getElementById('edit-upc');
+                    const editLpnInput = document.getElementById('edit-lpn');
+                    const lpnError = document.getElementById('lpn-error');
+                    const editEditedQuantityInput = document.getElementById('edit-edited-quantity');
+                    const expiryToggle = document.getElementById('expiry-toggle');
+                    const expiryToggleLabel = document.getElementById('expiry-toggle-label');
+                    const expiryDateContainer = document.getElementById('expiry-date-container');
+                    const expiryDateLabel = document.getElementById('expiry-date-label');
+                    const editExpiryInput = document.getElementById('edit-expiry');
+                    const confirmSaveBtn = document.getElementById('confirm-save-btn');
+                    const confirmationDetails = document.getElementById('confirmation-details');
+
+                    let searchTimeout;
+                    let dataToSave = {};
+
+                    const confirmationModalElement = document.getElementById('confirmationModal');
+
+                    const confirmationModal = new bootstrap.Modal(confirmationModalElement, {
+                        backdrop: 'static',
+                        keyboard: false
+                    });
+                    
+                    expiryToggle.addEventListener('change', function () {
+                        expiryToggleLabel.textContent = this.checked ? 'With Expiry Date' : 'No Expiry Date';
+                    });
+
+                    // Function to validate LPN format
+                    function isLpnValid(lpn) {
+                        if (lpn.trim() === '') {
+                            lpnError.style.display = 'none';
+                            return true; // LPN is optional, so empty is valid
+                        }
+                        const lpnRegex = /^LP-\d{8}$/;
+                        const isValid = lpnRegex.test(lpn);
+                        lpnError.style.display = isValid ? 'none' : 'block';
+                        return isValid;
+                    }
+
+                    // Function to validate modal inputs and toggle save button
+
+                    function validateModalInputs() {
+                            const skuValue = editSkuInput.value.trim();
+                            const descriptionValue = editDescriptionInput.value.trim();
+                            const newQuantityValue = editEditedQuantityInput.value.trim();
+                            const lpnValue = editLpnInput.value;
+                            const expiryToggleValue = expiryToggle.checked;
+                            const expiryValue = editExpiryInput.value;
+
+                            // LPN validation (existing)
+                            let lpnValid = true;
+                            if (lpnValue.trim() !== '') {
+                                lpnValid = /^LP-\d{8}$/.test(lpnValue);
+                                lpnError.style.display = lpnValid ? 'none' : 'block';
+                            } else {
+                                lpnError.style.display = 'none';
+                            }
+
+                            // Expiry date validation (NEW)
+                            let expiryValid = true;
+                            if (expiryToggleValue) {
+                                expiryValid = expiryValue.trim() !== '';
+                                document.getElementById('expiry-error').style.display = expiryValid ? 'none' : 'block';
+                            } else {
+                                document.getElementById('expiry-error').style.display = 'none';
+                            }
+
+                            saveChangesBtn.disabled =
+                                skuValue === '' ||
+                                descriptionValue === '' ||
+                                newQuantityValue === '' ||
+                                newQuantityValue === '0' ||
+                                !lpnValid ||
+                                !expiryValid;
+                        }
+
+                        // Function to format date
+                        function formatDate(dateString) {
+                            if (!dateString) return '';
+                            const date = new Date(dateString);
+                            // Check if the date is valid before formatting
+                            if (isNaN(date.getTime())) return '-';
+                            // Format to just the date part
+                            return date.toLocaleDateString();
+                        }
+
+                        // Function to fetch item details by UPC
+                        async function fetchItemDetails() {
+                            const upc = editUpcInput.value;
+                            // Clear previous details first
+                            editDescriptionInput.value = '';
+                            editSkuInput.value = '';
+
+                            if (!upc) {
+                                validateModalInputs(); // Re-validate after clearing
+                                return;
+                            }
+
+                            try {
+                                const response = await fetch(`@Url.Action("GetItemDetailsByUpc", "Audit")?upc=${encodeURIComponent(upc)}`);
+                                if (!response.ok) {
+                                    throw new Error('Item not found');
+                                }
+                                const data = await response.json();
+                                editDescriptionInput.value = data.description;
+                                editSkuInput.value = data.sku || '';
+                            } catch (error) {
+                                console.error('Error fetching item details:', error);
+                                // Optionally alert the user that the UPC was not found
+                                // alert('UPC not found!');
+                            } finally {
+                                validateModalInputs(); // Re-validate after fetch
+                            }
+                        }
+                    
+                        async function fetchSkuDetails() {
+                            const sku = document.getElementById('edit-sku').value;
+                            // Clear previous details first
+                            document.getElementById('edit-description').value = '';
+                            document.getElementById('edit-upc').value = '';
+
+                            if (!sku) {
+                                validateModalInputs();
+                                return;
+                            }
+
+                            try {
+                                const response = await fetch(`@Url.Action("GetProductDetailsBySku", "Audit")?sku=${encodeURIComponent(sku)}`);
+                                if (!response.ok) throw new Error('SKU not found');
+                                const data = await response.json();
+                                document.getElementById('edit-description').value = data.description || '';
+                                document.getElementById('edit-upc').value = data.upc || '';
+                            } catch (error) {
+                                console.error('Error fetching SKU details:', error);
+                                // Optionally show an alert/modal here
+                            } finally {
+                                validateModalInputs();
+                            }
+                        }
+                        
+                        function handleTableClick(e) {
+                            const target = e.target;
+                            actionSlotId = target.dataset.id || target.dataset.location; // Handle both dataset names
+
+                            if (target.classList.contains('confirm-btn')) {
+                                currentAction = 'confirm';
+                                document.getElementById('confirmSlotMessage').textContent = 'Are you sure you want to confirm this slot?';
+                                confirmSlotModal.show();
+                            }
+                            else if (target.classList.contains('vacant-btn')) {
+                                currentAction = 'vacant';
+                                document.getElementById('confirmSlotMessage').textContent = 'Are you sure you want to mark this slot as vacant?';
+                                confirmSlotModal.show();
+                            }
+                            else if (target.classList.contains('edit-btn')) {
+                                handleEditClick(e); // Call your existing edit function
+                            }
+                        }
+
+                        allSlotsTableBody.addEventListener('click', handleTableClick);
+                        vacantSlotsTableBody.addEventListener('click', handleTableClick);
+                        
+                        allSlotsTableBody.addEventListener('click', function(e) {
+                            if (e.target.classList.contains('confirm-btn')) {
+                                actionSlotId = e.target.dataset.id;
+                                currentAction = 'confirm';
+                                document.getElementById('confirmSlotMessage').textContent = 'Are you sure you want to confirm this slot?';
+                                confirmSlotModal.show();
+                            }
+                        });
+
+                        vacantSlotsTableBody.addEventListener('click', function(e) {
+                            if (e.target.classList.contains('vacant-btn')) {
+                                actionSlotId = e.target.dataset.id;
+                                currentAction = 'vacant';
+                                document.getElementById('confirmSlotMessage').textContent = 'Are you sure you want to mark this slot as vacant?';
+                                confirmSlotModal.show();
+                            }
+                        });
+                        
+                        confirmSlotBtn.addEventListener('click', async function() {
+                            if (!actionSlotId) return;
+
+                            showLoader();
+
+                            try {
+                                let url;
+                                if (currentAction === 'vacant') {
+                                    url = `@Url.Action("Vacant", "Audit")?id=${actionSlotId}`;
+                                } else {
+                                    url = `@Url.Action("ConfirmSlot", "Audit")?id=${actionSlotId}`;
+                                }
+                                const response = await fetch(url, { method: 'POST' });
+                                confirmSlotModal.hide();
+                                if (!response.ok) {
+                                    showAlert('Error', 'Failed to process slot.');
+                                    return;
+                                }
+                                performSearch();
+                            } catch (error) {
+                                showAlert('Error', 'Failed to process slot.');
+                            } finally {
+                                hideLoader();
+                                actionSlotId = null;
+                                currentAction = null;
+                            }
+                        });
+
+                    document.getElementById('edit-sku').addEventListener('keydown', function (event) {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            fetchSkuDetails();
+                        }
+                    });
+
+                    document.getElementById('edit-sku').addEventListener('blur', fetchSkuDetails);
+
+                    // Function to handle edit button click
+                    async function handleEditClick(event) {
+                        if (event.target.classList.contains('edit-btn')) {
+                            const id = event.target.dataset.location;
+                            if (id) {
+                                try {
+                                    const response = await fetch(`@Url.Action("GetSlotDetails", "Audit")?id=${id}`);
+                                    if (!response.ok) throw new Error('Failed to fetch details.');
+
+                                    const data = await response.json();
+
+                                    // Populate modal
+                                    document.getElementById('edit-id').value = data.id;
+                                    document.getElementById('edit-original-location').value = data.location;
+                                    document.getElementById('edit-location').value = data.location;
+                                    editSkuInput.value = data.sku;
+                                    editDescriptionInput.value = data.description;
+                                    editUpcInput.value = data.upc || '';
+                                    editLpnInput.value = data.lpn || '';
+                                    document.getElementById('edit-quantity').value = data.quantity;
+                                    editEditedQuantityInput.value = data.quantity;
+
+                                            // Set expiry toggle to ON by default and show the container
+                                    expiryToggle.checked = true;
+                                    expiryDateContainer.style.display = 'block';
+                                    expiryDateLabel.style.display = 'block';
+
+                                    // Enhanced expiry toggle logic: disable only if ends with -1 AND exists in PickingSlots
+                                    const location = data.location;
+                                    if (location && location.trim().endsWith('-1')) {
+                                        $.get('@Url.Action("IsPickingSlot", "Audit")', { location: location }, function (exists) {
+                                            if (exists) {
+                                                $('#expiry-toggle').prop('checked', false).prop('disabled', true);
+                                                $('#expiry-date-container').hide();
+                                                $('#expiry-date-label').hide();
+                                                $('#edit-expiry').val('');
+                                            } else {
+                                                $('#expiry-toggle').prop('disabled', false).prop('checked', true);
+                                                $('#expiry-date-container').show();
+                                                $('#expiry-date-label').show();
+                                                if (data.expiryDate) {
+                                                    $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
+                                                } else {
+                                                    $('#edit-expiry').val('');
+                                                }
+                                            }
+                                        });
+                                    } else {
+                                        $('#expiry-toggle').prop('disabled', false).prop('checked', true);
+                                        $('#expiry-date-container').show();
+                                        $('#expiry-date-label').show();
+                                        if (data.expiryDate) {
+                                            $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
+                                        } else {
+                                            $('#edit-expiry').val('');
+                                        }
+                                    }
+
+                                    validateModalInputs(); // Set initial button state
+                                    editModal.show();
+                                } catch (error) {
+                                    console.error('Error getting slot details:', error);
+                                    alert('Could not load slot details for editing.');
+                                }
+                            }
+                        }
+                    }
+
+                    // Function to render table rows
+                    function renderTable(tbody, container, data) {
+                        tbody.innerHTML = '';
+                        if (data.length > 0) {
+                            container.style.display = 'block'; // Show table
+                            data.forEach(item => {
+                                // const statusText = item.auditStatus === "Edited" ? 'Edited' : 'Open';
+                                const isActionable = item.status !== 'Verified' && item.status !== 'Vacant';
+                                const isVacantTab = tbody.id === 'vacant-slots-table-body';
+                                const row = `<tr>
+                                                <td>${item.location}</td>
+                                                <td>${item.upc || '-'}</td>
+                                                <td>${item.sku || '-'}</td>
+                                                <td>${item.description || '-'}</td>
+                                                <td>${item.lpn || '-'}</td>
+                                                <td>${item.quantity}</td>
+                                                <td>${item.status || '-'}</td>
+                                                <td>${formatDate(item.dateTimeCreated)}</td>
+                                                <td>
+                                                    <button class="btn btn-sm ${isActionable ? 'btn-success' : 'btn-secondary'} confirm-btn" data-id="${item.id}" ${!isActionable ? 'disabled' : ''}>Confirm</button>
+                                                    ${!isVacantTab
+                                                    ? `<button class="btn btn-sm btn-warning vacant-btn" data-id="${item.id}">Vacant</button>`
+                                                    : ''}
+                                                    <button class="btn btn-sm btn-primary edit-btn" data-location="${item.id}">Edit</button>
+                                                </td>
+                                           </tr>`;
+                                tbody.insertAdjacentHTML('beforeend', row);
+                            });
+                        } else {
+                            tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No Variance.</td></tr>';
+                            container.style.display = 'block';
+                        }
+                    }
+                    
+                    allSlotsTableBody.addEventListener('click', async function(e) {
+                        if (e.target.classList.contains('confirm-btn')) {
+                            const id = e.target.dataset.id;
+                            if (!id) return;
+                        }
+                    });
+                    
+                    vacantSlotsTableBody.addEventListener('click', async function(e) {
+                        if (e.target.classList.contains('confirm-btn')) {
+                            const id = e.target.dataset.id;
+                            if (!id) return;
+                        }
+                    });
+
+                    // Generic function to handle search input
+                function handleSearch(inputElement, url, tbody, container) {
+                    clearTimeout(searchTimeout);
+
+                    const searchTerm = inputElement.value;
+                    const status = statusFilter.value;
+
+                    if (searchTerm.trim() === '') {
+                        tbody.innerHTML = '';
+                        container.style.display = 'none';
+                        return;
+                    }
+
+                    showLoader();
+                    searchTimeout = setTimeout(async () => {
+                        try {
+                            const params = new URLSearchParams({
+                                searchTerm: searchTerm,
+                                statusFilter: status
+                            });
+                            const response = await fetch(`${url}?${params.toString()}`);
+                            const data = await response.json();
+                            renderTable(tbody, container, data);
+                        } catch (error) {
+                            console.error('Error fetching data:', error);
+                        } finally {
+                            hideLoader();
+                        }
+                    }, 300);
+                }
+
+                // Show confirmation modal
+                saveChangesBtn.addEventListener('click', async () => {
+                    const id = document.getElementById('edit-id').value;
+                    const location = document.getElementById('edit-original-location').value;
+                    const sku = editSkuInput.value.trim();
+                    const upc = editUpcInput.value.trim();
+                    const description = editDescriptionInput.value.trim();
+                    const quantity = document.getElementById('edit-quantity').value;
+                    const editedQuantity = editEditedQuantityInput.value;
+                    const lpn = editLpnInput.value;
+                    const expiryDate = expiryToggle.checked ? editExpiryInput.value : null;
+
+                    // Validation for UPC and SKU
+                    if (!upc || description === '') {
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                        return;
+                    }
+                    if (!sku || description === '') {
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                        return;
+                    }
+                    
+                    if (!isLpnValid(lpn)) {
+                        lpnError.textContent = 'Invalid LPN format. Must be LP-########.';
+                        return;
+                    }
+
+                    // LPN uniqueness check before proceeding
+                    if (lpn !== '') {
+                        const checkUrl = '@Url.Action("IsLpnUnique", "Audit")' + `?lpn=${encodeURIComponent(lpn)}&excludeId=${id}`;
+                        const resp = await fetch(checkUrl);
+                        const isUnique = await resp.json();
+                        if (!isUnique) {
+                            lpnError.textContent = 'LPN already exists in another slot.';
+                            lpnError.style.display = 'block';
+                            return; // Do not proceed
+                        }
+                    }
+
+                    dataToSave = {
+                        id: parseInt(id, 10),
+                        location: location,
+                        sku: sku ? parseInt(sku, 10) : null,
+                        upc: upc ? parseInt(upc, 10) : null,
+                        quantity: parseInt(quantity, 10),
+                        editedQuantity: editedQuantity ? parseInt(editedQuantity, 10) : null,
+                        lpn: lpn,
+                        expiryDate: expiryDate ? new Date(expiryDate).toISOString() : null
+                    };
+
+                    const detailsTable = `
+                        <table class="table table-sm table-borderless mb-0">
+                            <tbody>
+                                <tr><th class="text-end pe-2">Location:</th><td class="text-start">${location}</td></tr>
+                                <tr><th class="text-end pe-2">UPC:</th><td class="text-start">${upc}</td></tr>
+                                <tr><th class="text-end pe-2">SKU:</th><td class="text-start">${sku}</td></tr>
+                                <tr><th class="text-end pe-2">Description:</th><td class="text-start">${description}</td></tr>
+                                <tr><th class="text-end pe-2">LPN:</th><td class="text-start">${lpn || '-'}</td></tr>
+                                <tr><th class="text-end pe-2">Expiry Date:</th><td class="text-start">${expiryDate || '-'}</td></tr>
+                                <tr><th class="text-end pe-2">Current Quantity:</th><td class="text-start">${quantity}</td></tr>
+                                <tr><th class="text-end pe-2">New Quantity:</th><td class="text-start">${editedQuantity}</td></tr>
+                            </tbody>
+                        </table>
+                    `;
+                    confirmationDetails.innerHTML = detailsTable;
+                    confirmationModal.show();
+
+                    confirmFromEdit = true;
+                    editModal.hide();
+                });
+
+                    confirmationModalElement.addEventListener('hidden.bs.modal', function () {
+                        if (confirmFromEdit) {
+                            editModal.show();
+                            confirmFromEdit = false;
+                        }
+                    });
+                    
+                    editLpnInput.addEventListener('input', function() {
+                        lpnError.style.display = 'none';
+                        validateModalInputs();
+                    });
+
+                    // Final save action from confirmation modal
+                    confirmSaveBtn.addEventListener('click', async () => {
+                        try {
+                            const response = await fetch('@Url.Action("UpdateSlot", "Audit")', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify(dataToSave),
+                            });
+
+                            if (!response.ok) throw new Error('Failed to update slot.');
+
+                            confirmFromEdit = false;
+                            confirmationModal.hide();
+                            editModal.hide();
+
+                            // Refresh the current search to show updated data
+                            const activeTab = document.querySelector('.nav-tabs .nav-link.active');
+                            if (activeTab.id === 'all-slots-tab') {
+                                handleSearch(allSlotsSearch, '@Url.Action("GetAllSlots", "Audit")', allSlotsTableBody, allSlotsTableContainer);
+                            } else {
+                                handleSearch(vacantSlotsSearch, '@Url.Action("GetVacantSlots", "Audit")', vacantSlotsTableBody, vacantSlotsTableContainer);
+                            }
+
+                        } catch (error) {
+                            console.error('Error updating slot:', error);
+                            alert('Failed to save changes.');
+                        }
+                    });
+                    
+                    
+                    function performSearch() {
+                        // Use the current search/filter values to reload the table
+                        if (allSlotsSearch.value.trim() !== '') {
+                            handleSearch(allSlotsSearch, '@Url.Action("GetAllSlots", "Audit")', allSlotsTableBody, allSlotsTableContainer);
+                        }
+                        if (vacantSlotsSearch.value.trim() !== '') {
+                            handleSearch(vacantSlotsSearch, '@Url.Action("GetVacantSlots", "Audit")', vacantSlotsTableBody, vacantSlotsTableContainer);
+                        }
+                    }
+
+                    // Event listener for UPC input change in the modal
+                    // editUpcInput.addEventListener('input', function () {
+                    //     // Clear related fields when UPC is manually changed
+                    //     editDescriptionInput.value = '';
+                    //     editSkuInput.value = '';
+                    //     document.getElementById('edit-lpn').value = '';
+                    //     document.getElementById('edit-expiry').value = '';
+                    //     document.getElementById('edit-quantity').value = '';
+                    //     editEditedQuantityInput.value = '';
+                    //     validateModalInputs(); // Re-validate
+                    // });
+
+                    editUpcInput.addEventListener('keydown', function (event) {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            fetchItemDetails();
+                        }
+                    });
+
+                    editUpcInput.addEventListener('blur', fetchItemDetails);
+
+                    // Add event listener for New Quantity input
+                    editEditedQuantityInput.addEventListener('input', validateModalInputs);
+
+                    // Add event listener for LPN input
+                    editLpnInput.addEventListener('input', validateModalInputs);
+
+                    // Toggle for Expiry Date
+                    editExpiryInput.addEventListener('input', validateModalInputs);
+                    expiryToggle.addEventListener('change', function () {
+                        expiryDateContainer.style.display = this.checked ? 'block' : 'none';
+                        expiryDateLabel.style.display = this.checked ? 'block' : 'none';
+                        if (!this.checked) editExpiryInput.value = '';
+                        validateModalInputs();
+                    });
+
+                    // Highlight text on focus
+                    editUpcInput.addEventListener('focus', function() {
+                        this.select();
+                    });
+
+                    editEditedQuantityInput.addEventListener('focus', function() {
+                        this.select();
+                    });
+
+
+                    // Event listeners for search inputs
+                    allSlotsSearch.addEventListener('input', () => {
+                        handleSearch(allSlotsSearch, '@Url.Action("GetAllSlots", "Audit")', allSlotsTableBody, allSlotsTableContainer);
+                    });
+
+                    statusFilter.addEventListener('change', () => {
+                        handleSearch(allSlotsSearch, '@Url.Action("GetAllSlots", "Audit")', allSlotsTableBody, allSlotsTableContainer);
+                    });
+
+                    vacantSlotsSearch.addEventListener('input', () => {
+                        handleSearch(vacantSlotsSearch, '@Url.Action("GetVacantSlots", "Audit")', vacantSlotsTableBody, vacantSlotsTableContainer);
+                    });
+
+                    // Add event listeners to table bodies for delegation
+                    allSlotsTableBody.addEventListener('click', handleEditClick);
+                    vacantSlotsTableBody.addEventListener('click', handleEditClick);
+
+                    // Clear search results when switching tabs
+                    document.querySelectorAll('#auditTabs .nav-link').forEach(tab => {
+                        tab.addEventListener('shown.bs.tab', function () {
+                            allSlotsSearch.value = '';
+                            vacantSlotsSearch.value = '';
+                            allSlotsTableBody.innerHTML = '';
+                            vacantSlotsTableBody.innerHTML = '';
+                            allSlotsTableContainer.style.display = 'none';
+                            vacantSlotsTableContainer.style.display = 'none';
+                        });
+                    });
+                });
+    </script>
+}

@@ -1,0 +1,25 @@
+﻿@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    ViewData["Title"] = "Home";
+    var userRole = HttpContextAccessor.HttpContext?.Session.GetString("UserRole");
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>DC Inventory App</h4>
+
+    @if (!string.IsNullOrEmpty(userRole))
+    {
+        <form asp-controller="Login" asp-action="Logout" method="post">
+            <button type="submit" class="btn btn-link">Logout</button>
+        </form>
+    }
+</div>
+
+
+@if (!string.IsNullOrEmpty(userRole))
+{
+    <br />
+    <h5>Welcome! Your role is: @userRole</h5>
+}

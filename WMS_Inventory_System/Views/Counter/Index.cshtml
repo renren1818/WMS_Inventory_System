@@ -1,0 +1,739 @@
+﻿@model WMS_Inventory_System.Models.CounterViewModel
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+
+@{
+    ViewData["Title"] = "Counter";
+    var userRole = HttpContextAccessor.HttpContext?.Session.GetString("UserRole");
+    var fullName = HttpContextAccessor.HttpContext?.Session.GetString("FullName");
+    bool isSubmitted = ViewData["IsSubmitted"] as bool? ?? false;
+}
+
+<style>
+    .form-container {
+        max-width: 400px;
+        margin: auto;
+        background-color: #f8f9fa;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        position: relative; /* Needed for loading overlay positioning */
+    }
+
+    .loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.8);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 10;
+        border-radius: 8px;
+    }
+
+    .header-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 1.5rem;
+        font-weight: bold;
+        margin-bottom: 20px;
+    }
+
+        .header-nav .arrow {
+            color: #007bff;
+            text-decoration: none;
+            padding: 5px 15px;
+            border-radius: 50%;
+            background-color: #e7f1ff;
+            cursor: pointer; /* Make it look clickable */
+            transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+            user-select: none; /* Prevents text selection on repeated clicks */
+        }
+
+            .header-nav .arrow:hover {
+                background-color: #007bff;
+                color: #ffffff;
+            }
+
+            .header-nav .arrow:active {
+                background-color: #0056b3;
+                color: #ffffff;
+            }
+
+    .info-card {
+        background-color: #ffffff;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        border: 1px solid #dee2e6;
+    }
+
+    .btn-submit {
+        background-color: #28a745;
+        color: white;
+    }
+
+    .btn-vacant {
+        background-color: #fd7e14;
+        color: white;
+    }
+
+    /* Remove default outline and apply custom focus shadow */
+    .btn-submit:focus, .btn-submit:active {
+        outline: none !important;
+        box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.5) !important;
+    }
+
+    .btn-vacant:focus, .btn-vacant:active {
+        outline: none !important;
+        box-shadow: 0 0 0 0.2rem rgba(253, 126, 20, 0.5) !important;
+    }
+
+    /* General rule for other buttons like logout */
+    .btn-link:focus, .btn-link:active {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+    .btn-submit:disabled,
+    .btn-vacant:disabled {
+        background-color: #cccccc !important;
+        color: #666666 !important;
+        border-color: #cccccc !important;
+        cursor: not-allowed !important;
+        opacity: 1 !important; /* Prevent Bootstrap from lowering opacity */
+    }
+</style>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 px-2">
+        <div>
+            <h2 class="fw-bold mb-0">Counter</h2>
+        </div>
+        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+            <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
+            <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
+            </form>
+        </div>
+    </div>
+
+<div class="form-container">
+    <div class="loading-overlay" style="display: none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success" id="success-message">@TempData["SuccessMessage"]</div>
+    }
+
+    <form method="post" id="counter-form">
+        <div class="header-nav">
+            <a id="left-arrow" class="arrow">&larr;</a>
+            <input asp-for="Location" id="location-input" class="form-control text-center" placeholder="Scan Location" style="border:none; font-size: 1.5rem; font-weight: bold; margin: 0 10px;" />
+            <a id="right-arrow" class="arrow">&rarr;</a>
+        </div>
+        <span asp-validation-for="Location" class="text-danger"></span>
+
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div class="info-card">
+            <div class="form-group">
+                <label asp-for="UPC"></label>
+                <input asp-for="UPC" id="upc-input" class="form-control" placeholder="Scan UPC" disabled="@isSubmitted" />
+                <span asp-validation-for="UPC" class="text-danger"></span>
+            </div>
+        </div>
+
+        <div class="info-card">
+            <div class="form-group">
+                <label asp-for="SKU"></label>
+                <input asp-for="SKU" id="sku-input" class="form-control" disabled="@isSubmitted" />
+            </div>
+
+            <div class="form-group mt-2">
+                <label asp-for="Description"></label>
+                <input asp-for="Description" id="description-input" class="form-control" readonly />
+            </div>
+
+            <div class="form-group mt-2">
+                <label asp-for="Quantity"></label>
+                <input asp-for="Quantity" type="number" step="1" id="quantity-input" class="form-control" placeholder="Enter Quantity" disabled="@isSubmitted" />
+                <span asp-validation-for="Quantity" class="text-danger"></span>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between">
+            <button type="button" id="submit-button" class="btn btn-submit" disabled="@isSubmitted">SUBMIT</button>
+            <button type="button" id="vacant-button" class="btn btn-vacant" disabled="@isSubmitted" formnovalidate>VACANT</button>
+        </div>
+    </form>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal fade" id="confirmationModal" tabindex="-1" aria-labelledby="confirmationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirmationModalLabel">Confirm Action</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="confirmationModalBody">
+                <!-- Confirmation message will be injected here -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="modal-cancel-button">Cancel</button>
+                <button type="button" class="btn btn-primary" id="modal-confirm-button">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const locationInput = document.getElementById('location-input');
+            const upcInput = document.getElementById('upc-input');
+            const skuInput = document.getElementById('sku-input');
+            const descriptionInput = document.getElementById('description-input');
+            const quantityInput = document.getElementById('quantity-input');
+            const submitButton = document.getElementById('submit-button');
+            const vacantButton = document.getElementById('vacant-button');
+            const counterForm = document.getElementById('counter-form');
+            const successMessage = document.getElementById('success-message');
+            const leftArrow = document.getElementById('left-arrow');
+            const rightArrow = document.getElementById('right-arrow');
+            const loadingOverlay = document.querySelector('.loading-overlay');
+
+            const confirmationModal = new bootstrap.Modal(document.getElementById('confirmationModal'));
+            const modalTitle = document.getElementById('confirmationModalLabel');
+            const modalBody = document.getElementById('confirmationModalBody');
+            const modalConfirmButton = document.getElementById('modal-confirm-button');
+            const modalCancelButton = document.getElementById('modal-cancel-button');
+            
+            const locationValidation = document.querySelector('[data-valmsg-for="Location"]');
+
+            let isLocationValid = false;
+
+            // --- INITIAL STATE ---
+            toggleActionButtons();
+            
+            function isValidSlotFormat(location) {
+                return /^\d{2}-\d-\d{2}-\d{1,2}$/.test(location);
+            }
+            
+            async function validateLocationInput() {
+                const location = locationInput.value.trim();
+                if (!location) {
+                    locationValidation.textContent = '';
+                    isLocationValid = false;
+                    toggleActionButtons();
+                    return;
+                }
+                if (!isValidSlotFormat(location)) {
+                    locationValidation.textContent = 'Invalid format.';
+                    locationValidation.classList.add('field-validation-error');
+                    locationValidation.classList.remove('field-validation-valid');
+                    isLocationValid = false;
+                    toggleActionButtons();
+                    return;
+                }
+                const response = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+                const data = await response.json();
+                if (!data.exists) {
+                    locationValidation.textContent = '';
+                    locationValidation.classList.remove('field-validation-error');
+                    locationValidation.classList.add('field-validation-valid');
+                    isLocationValid = false;
+                    showAlert('Invalid Location', 'Location does not exist in Picking Slots.');
+                    locationInput.value = '';
+                    toggleActionButtons(); 
+                    return;
+                } else {
+                    locationValidation.textContent = '';
+                    locationValidation.classList.remove('field-validation-error');
+                    locationValidation.classList.add('field-validation-valid');
+                    isLocationValid = true;
+                }
+                toggleActionButtons();
+            }
+
+            // Validate on blur and Enter key
+            locationInput.addEventListener('blur', validateLocationInput);
+            locationInput.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                    validateLocationInput();
+                }
+            });
+
+            function clearLocationValidation() {
+                const locationValidation = document.querySelector('[data-valmsg-for="Location"]');
+                if (locationValidation) {
+                    locationValidation.classList.remove('field-validation-error');
+                    locationValidation.classList.add('field-validation-valid');
+                }
+                // Clear the validation summary
+                const validationSummary = document.querySelector('[data-valmsg-summary="true"], .validation-summary-errors, .validation-summary-valid');
+                if (validationSummary) {
+                    validationSummary.innerHTML = '';
+                    validationSummary.classList.remove('validation-summary-errors');
+                    validationSummary.classList.add('validation-summary-valid');
+                }
+            }
+            
+            
+            function toggleActionButtons() {
+                const locationFilled = locationInput.value.trim() !== '';
+                const upcFilled = upcInput.value.trim() !== '';
+                const skuFilled = skuInput.value.trim() !== ''; // Added SKU check
+                const quantityValue = parseInt(quantityInput.value);
+                const quantityValid = !isNaN(quantityValue) && quantityValue > 0;
+
+                // If inputs are disabled (meaning we found existing data), keep buttons disabled
+                if (upcInput.disabled) {
+                    submitButton.disabled = true;
+                    vacantButton.disabled = true;
+                    return;
+                }
+
+                if (!locationFilled || !isLocationValid) {
+                    submitButton.disabled = true;
+                    vacantButton.disabled = true;
+                } else {
+                    // Submit: Enable only if we have Location + (UPC or SKU) + Qty
+                    submitButton.disabled = !(locationFilled && (upcFilled || skuFilled) && quantityValid && isLocationValid);
+
+                    // Vacant: Disable if user has started typing a UPC or SKU
+                    vacantButton.disabled = !(!upcFilled && !skuFilled && isLocationValid);
+                }
+            }
+
+            function showLoader() {
+                loadingOverlay.style.display = 'flex';
+            }
+
+            function hideLoader() {
+                loadingOverlay.style.display = 'none';
+            }
+
+            function showConfirmation(title, message, onConfirm) {
+                modalTitle.textContent = title;
+                modalBody.innerHTML = message.replace(/\n/g, '<br>');
+                modalConfirmButton.style.display = 'block';
+                modalCancelButton.textContent = 'Cancel';
+                modalConfirmButton.onclick = function () {
+                    onConfirm();
+                    confirmationModal.hide();
+                };
+                confirmationModal.show();
+            }
+
+            function showAlert(title, message) {
+                modalTitle.textContent = title;
+                modalBody.innerHTML = message;
+                modalConfirmButton.style.display = 'none';
+                modalCancelButton.textContent = 'OK';
+                confirmationModal.show();
+            }
+
+            // --- Confirmation for Submit Button ---
+            submitButton.addEventListener('click', function (event) {
+                const location = locationInput.value || '-';
+                const upc = upcInput.value || '-';
+                const sku = skuInput.value || '-';
+                const description = descriptionInput.value || '-';
+                const quantity = quantityInput.value || '-';
+
+                const confirmationMessage = `Are you sure you want to submit?\n\n` +
+                    `Location: ${location}\n` +
+                    `UPC: ${upc}\n` +
+                    `SKU: ${sku}\n` +
+                    `Description: ${description}\n` +
+                    `Quantity: ${quantity}`;
+
+                showConfirmation('Confirm Submission', confirmationMessage, function () {
+                    counterForm.action = '@Url.Action("Submit", "Counter")';
+                    counterForm.submit();
+                });
+            });
+
+            // --- Confirmation for Vacant Button ---
+             vacantButton.addEventListener('click', function (event) {
+                const location = locationInput.value || '-';
+
+                const confirmationMessage = `Are you sure you want to mark this location as vacant?\n\n` +
+                    `Location: ${location}`;
+
+                showConfirmation('Confirm Vacant', confirmationMessage, function () {
+                    skuInput.value = 'VACANT';
+                    skuInput.disabled = true; // Disable only after user confirms
+                    counterForm.action = '@Url.Action("Vacant", "Counter")';
+                    counterForm.submit();
+                });
+            });
+
+            if (locationInput.value.trim()) {
+                upcInput.focus();
+            } else {
+                locationInput.focus();
+            }
+            
+            function appendLocationSuffix() {
+                const val = locationInput.value;
+
+                if (val) {
+                    if (val.endsWith('-')) {
+                        locationInput.value += '1';
+                    } else if (!val.endsWith('-1')) {
+                        locationInput.value += '-1';
+                    }
+                }
+            }
+
+            function disableFormForExistingCount() {
+                upcInput.disabled = true;
+                skuInput.disabled = true;
+                quantityInput.disabled = true;
+                submitButton.disabled = true;
+                vacantButton.disabled = true;
+            }
+            
+            async function fetchCountDetailsByLocation() {
+                clearLocationValidation();
+                const location = locationInput.value;
+                // resetFormForNewScan(false);
+
+                if (!location) {
+                    toggleActionButtons();
+                    return;
+                }
+
+                showLoader();
+                try {
+                    const response = await fetch(`/Counter/GetCountDetailsByLocation?location=${location}`);
+
+                    resetFormForNewScan(false);
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data && Object.keys(data).length > 0) {
+                            if (data.upc === 0 || data.sku === '-' || data.sku == null) {
+                                upcInput.value = '-';
+                                skuInput.value = 'VACANT';
+                                descriptionInput.value = '-';
+                                quantityInput.value = 0;
+                            } else {
+                                upcInput.value = data.upc || '';
+                                skuInput.value = data.sku || '';
+                                descriptionInput.value = data.description || '';
+                                quantityInput.value = data.quantity || '';
+                            }
+
+                            disableFormForExistingCount(); 
+                        } else {
+                            upcInput.disabled = false;
+                            skuInput.disabled = false;
+                            quantityInput.disabled = false;
+                        }
+                    }
+                } catch (error) {
+                    console.log(error.message);
+                } finally {
+                    hideLoader();
+                    // Re-run toggle to ensure buttons catch the "Disabled" state of the inputs
+                    toggleActionButtons(); 
+                }
+            }
+
+            upcInput.addEventListener('input', toggleActionButtons);
+            skuInput.addEventListener('input', toggleActionButtons);
+
+            function resetFormForNewScan(clearLocation = true) {
+                if (clearLocation) {
+                    locationInput.value = '';
+                }
+                upcInput.value = '';
+                skuInput.value = '';
+                descriptionInput.value = '';
+                quantityInput.value = '';
+
+                upcInput.disabled = false;
+                quantityInput.disabled = false;
+                skuInput.disabled = false;
+                submitButton.disabled = false;
+                vacantButton.disabled = false;
+
+                if (successMessage) {
+                    successMessage.style.display = 'none';
+                }
+                toggleActionButtons();
+            }
+
+            async function isValidLocation(location) {
+                const response = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    return data.exists;
+                }
+                return false;
+            }
+
+            let isProcessingLocation = false;
+
+            async function changeLocation(direction) {
+                if (isProcessingLocation) return;
+
+                let currentValue = locationInput.value;
+                if (!currentValue) return;
+
+                let parts = currentValue.split('-');
+                if (parts.length < 3) return;
+
+                let thirdPartNum = parseInt(parts[2], 10);
+                if (isNaN(thirdPartNum)) return;
+
+                // Boundary check for moving left
+                if (direction === -1 && thirdPartNum === 1) return;
+
+                try {
+                    isProcessingLocation = true;
+                    showLoader();
+
+                    // 1. Fetch current status once
+                    const currentHasData = await checkDataBySpecificLocation(currentValue);
+                    let allowMove = false;
+
+                    // Calculate new location
+                    let newThirdPartNum = thirdPartNum + direction;
+                    if (newThirdPartNum < 1) newThirdPartNum = 1;
+                    let newParts = [...parts];
+                    newParts[2] = String(newThirdPartNum).padStart(2, '0');
+                    const newLocation = newParts.join('-');
+
+                    // Check if new location exists in Picking Slots
+                    const newLocationIsValid = await isValidLocation(newLocation);
+                    if (!newLocationIsValid) {
+                        showAlert('Invalid Location', 'Next location does not exist in Picking Slots.');
+                        return;
+                    }
+
+                    if (direction === 1) {
+                        // MOVING RIGHT: Current MUST have data
+                        if (!currentHasData) {
+                            showAlert('Action Required', 'Current location is empty. Please Submit or Vacant before moving forward.');
+                            allowMove = false;
+                        } else {
+                            allowMove = true;
+                        }
+                    } else if (direction === -1) {
+                        // MOVING LEFT
+                        if (currentHasData) {
+                            allowMove = true;
+                        } else {
+                            // If current empty, check previous
+                            let prevBay = String(thirdPartNum - 1).padStart(2, '0');
+                            let prevLocation = `${parts[0]}-${parts[1]}-${prevBay}-${parts[3]}`;
+                            const prevHasData = await checkDataBySpecificLocation(prevLocation);
+
+                            if (!prevHasData) {
+                                showAlert('Action Required', 'Current location is empty. Please Submit or Vacant before moving backward.');
+                                allowMove = false;
+                            } else {
+                                allowMove = true;
+                            }
+                        }
+                    }
+
+                    if (allowMove) {
+                        // Perform the calculation
+                        locationInput.value = newLocation;
+
+                        // Reset UI for new scan
+                        resetFormForNewScan(false);
+
+                        // Fetch data for the NEW location
+                        await fetchCountDetailsByLocation();
+
+                        upcInput.focus();
+                    }
+
+                } catch (error) {
+                    console.error("Navigation error:", error);
+                } finally {
+                    isProcessingLocation = false;
+                    hideLoader();
+                    document.body.style.cursor = 'default';
+                }
+            }
+
+            // check any specific location data
+            async function checkDataBySpecificLocation(location) {
+                const response = await fetch(`/Counter/GetCountDetailsByLocation?location=${location}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    return data && Object.keys(data).length > 0;
+                }
+                return false;
+            }
+            
+            leftArrow.addEventListener('mousedown', function(event) {
+                event.preventDefault(); // Prevents focus theft
+                changeLocation(-1);
+            });
+
+            rightArrow.addEventListener('mousedown', function(event) {
+                event.preventDefault(); // Prevents focus theft
+                changeLocation(1);
+            });
+
+            locationInput.addEventListener('input', function () {
+                resetFormForNewScan(false);
+                clearLocationValidation();
+                toggleActionButtons();
+            });
+
+            locationInput.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    appendLocationSuffix();
+                    fetchCountDetailsByLocation();
+                    clearLocationValidation();
+                    upcInput.focus();
+                }
+            });
+
+            locationInput.addEventListener('blur', function () {
+                if (isProcessingLocation) return;
+
+                appendLocationSuffix();
+                fetchCountDetailsByLocation();
+                clearLocationValidation();
+                toggleActionButtons();
+            });
+            
+            async function fetchProductDetails() {
+                const upc = upcInput.value.trim();
+
+                // If the UPC field is emptied manually, clear the dependent fields
+                if (!upc || upc === '-' || upc === '0') {
+                    skuInput.value = '';
+                    descriptionInput.value = '';
+                    quantityInput.value = '';
+                    toggleActionButtons();
+                    return;
+                }
+
+                showLoader();
+                try {
+                    const response = await fetch(`/Counter/GetProductDetails?upc=${upc}`);
+                    const data = await response.json();
+
+                    // Check if data exists AND has valid property values
+                    if (data && data.sku && data.description) {
+                        skuInput.value = data.sku;
+                        descriptionInput.value = data.description;
+                    } else {
+                        // DATA NOT FOUND: Clear everything to prevent mismatched data entry
+                        skuInput.value = '';
+                        descriptionInput.value = '';
+                        upcInput.value = '';
+                        quantityInput.value = ''; // Added to clear previous quantity
+
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                    }
+                } catch (error) {
+                    console.error('Error fetching product details:', error);
+                    showAlert('Error', 'An error occurred while validating the UPC.');
+                } finally {
+                    hideLoader();
+                    toggleActionButtons();
+                }
+            }
+            
+            async function fetchProductDetailsBySku() {
+                const sku = skuInput.value.trim();
+
+                // If user cleared the SKU manually, clear the rest of the form too
+                if (!sku || sku === '-' || sku.toUpperCase() === 'VACANT' || sku === '0') {
+                    upcInput.value = '';
+                    descriptionInput.value = '';
+                    quantityInput.value = '';
+                    toggleActionButtons();
+                    return;
+                }
+
+                showLoader();
+                try {
+                    const response = await fetch(`/Counter/GetProductDetailsBySku?sku=${sku}`);
+                    const data = await response.json();
+
+                    if (data && data.upc && data.description) {
+                        upcInput.value = data.upc;
+                        descriptionInput.value = data.description;
+                    } else {
+                        // --- DATA NOT FOUND: CLEAR RELATED FIELDS ---
+                        upcInput.value = '';
+                        descriptionInput.value = '';
+                        quantityInput.value = ''; // Clear quantity to prevent accidental submission
+
+                        showAlert('Invalid', 'Does not exist. Please try again.');
+                    }
+                } catch (error) {
+                    console.error('Error fetching product details by SKU:', error);
+                    showAlert('Error', 'An error occurred while validating the SKU.');
+                } finally {
+                    hideLoader();
+                    toggleActionButtons();
+                }
+            }
+            
+            quantityInput.addEventListener('input', function () {
+                if (this.value !== '' && parseInt(this.value) <= 0) {
+                    this.value = '';
+                }
+                toggleActionButtons();
+            });
+
+            upcInput.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    fetchProductDetails();
+                    quantityInput.focus();
+                }
+            });
+
+            upcInput.addEventListener('blur', function () {
+                fetchProductDetails();
+            });
+
+            skuInput.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    fetchProductDetailsBySku();
+                    quantityInput.focus();
+                }
+            });
+
+            skuInput.addEventListener('blur', function () {
+                fetchProductDetailsBySku();
+            });
+
+            quantityInput.addEventListener('keydown', function(event) {
+                if (event.key === '.') {
+                    event.preventDefault();
+                }
+            });
+
+            quantityInput.addEventListener('focus', function () {
+                hideLoader();
+            });
+        });
+    </script>
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}
