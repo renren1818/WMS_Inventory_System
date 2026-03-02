@@ -137,16 +137,32 @@ namespace WMS_Inventory_System.Controllers
             return Json(closedSlots.ToList());
         }
 
+        //[HttpGet]
+        //public async Task<IActionResult> GetAllSlots(string[] blockFilters)
+        //{
+        //    await EnsureDataIsCachedAsync();
+        //    var allSlots = _allPickingSlotNumbers.AsEnumerable();
+        //    if (blockFilters != null && blockFilters.Any() && !blockFilters.Contains("All"))
+        //    {
+        //        allSlots = allSlots.Where(s => s != null && blockFilters.Any(bf => s.StartsWith(bf + "-")));
+        //    }
+        //    return Json(allSlots.ToList());
+        //}
+
         [HttpGet]
         public async Task<IActionResult> GetAllSlots(string[] blockFilters)
         {
             await EnsureDataIsCachedAsync();
             var allSlots = _allPickingSlotNumbers.AsEnumerable();
+
             if (blockFilters != null && blockFilters.Any() && !blockFilters.Contains("All"))
             {
                 allSlots = allSlots.Where(s => s != null && blockFilters.Any(bf => s.StartsWith(bf + "-")));
             }
-            return Json(allSlots.ToList());
+
+            var sortedSlots = allSlots.OrderBy(s => s).ToList();
+
+            return Json(sortedSlots);
         }
 
         [HttpGet]

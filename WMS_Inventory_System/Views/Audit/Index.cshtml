@@ -627,13 +627,13 @@
                                         $.get('@Url.Action("IsPickingSlot", "Audit")', { location: location }, function (exists) {
                                             if (exists) {
                                                 $('#expiry-toggle').prop('checked', false).prop('disabled', true);
-                                                $('#expiry-date-container').hide();
-                                                $('#expiry-date-label').hide();
+                                                $('#edit-expiry').prop('disabled', true).val('');
+                                                $('#expiry-date-label').addClass('text-muted');
                                                 $('#edit-expiry').val('');
                                             } else {
                                                 $('#expiry-toggle').prop('disabled', false).prop('checked', true);
-                                                $('#expiry-date-container').show();
-                                                $('#expiry-date-label').show();
+                                                $('#edit-expiry').prop('disabled', false);
+                                                $('#expiry-date-label').removeClass('text-muted');
                                                 if (data.expiryDate) {
                                                     $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
                                                 } else {
@@ -643,8 +643,8 @@
                                         });
                                     } else {
                                         $('#expiry-toggle').prop('disabled', false).prop('checked', true);
-                                        $('#expiry-date-container').show();
-                                        $('#expiry-date-label').show();
+                                        $('#edit-expiry').prop('disabled', false);
+                                        $('#expiry-date-label').removeClass('text-muted');
                                         if (data.expiryDate) {
                                             $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
                                         } else {
@@ -896,9 +896,14 @@
                     // Toggle for Expiry Date
                     editExpiryInput.addEventListener('input', validateModalInputs);
                     expiryToggle.addEventListener('change', function () {
-                        expiryDateContainer.style.display = this.checked ? 'block' : 'none';
-                        expiryDateLabel.style.display = this.checked ? 'block' : 'none';
-                        if (!this.checked) editExpiryInput.value = '';
+                        // expiryDateContainer.style.display = this.checked ? 'block' : 'none';
+                        // expiryDateLabel.style.display = this.checked ? 'block' : 'none';
+                        // if (!this.checked) editExpiryInput.value = '';
+
+                        const isChecked = $(this).is(':checked');
+                        $('#edit-expiry').prop('disabled', !isChecked);
+                        $('#expiry-date-label').toggleClass('text-muted', !isChecked);
+                        if (!isChecked) $('#edit-expiry').val('');
                         validateModalInputs();
                     });
 

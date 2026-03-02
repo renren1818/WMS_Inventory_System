@@ -59,6 +59,10 @@
         cursor: pointer;
     }
 
+    .modal-body {
+        padding-top: 0 !important;
+    }
+
     #total-variance-cost-container {
         color: #dc3545; /* Bootstrap's text-danger */
         background: white;
@@ -688,13 +692,14 @@
                         $.get('@Url.Action("IsPickingSlot", "LossPrevention")', { location: location }, function (exists) {
                             if (exists) {
                                 $('#expiry-toggle').prop('checked', false).prop('disabled', true);
-                                $('#expiry-date-container').hide();
-                                $('#expiry-date-label').hide();
-                                $('#edit-expiry').val('');
+                                $('#edit-expiry').prop('disabled', true).val('');
+                                $('#expiry-date-label').addClass('text-muted');
+                                $('#expiry-date-container').show();
                             } else {
                                 $('#expiry-toggle').prop('disabled', false).prop('checked', true);
+                                $('#edit-expiry').prop('disabled', false);
+                                $('#expiry-date-label').removeClass('text-muted');
                                 $('#expiry-date-container').show();
-                                $('#expiry-date-label').show();
                                 if (data.expiryDate) {
                                     $('#edit-expiry').val(new Date(data.expiryDate).toISOString().split('T')[0]);
                                 } else {
@@ -796,13 +801,14 @@
              $('#expiry-toggle').on('change', function() {
                 if (this.checked) {
                     $('#expiry-toggle-label').text('With Expiry Date');
-                    $('#expiry-date-label').show();
+                    $('#edit-expiry').prop('disabled', false);
+                    $('#expiry-date-label').removeClass('text-muted');
                     $('#expiry-date-container').show();
                 } else {
                     $('#expiry-toggle-label').text('No Expiry Date');
-                    $('#expiry-date-label').hide();
-                    $('#expiry-date-container').hide();
-                    $('#edit-expiry').val('');
+                    $('#edit-expiry').prop('disabled', true).val('');
+                    $('#expiry-date-label').addClass('text-muted');
+                    $('#expiry-date-container').show();
                 }
                 validateModalInputs();
             });

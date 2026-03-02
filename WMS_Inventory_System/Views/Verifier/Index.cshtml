@@ -455,21 +455,25 @@
                             $.get('@Url.Action("IsPickingSlot", "Verifier")', { location: location }, function (exists) {
                                 if (exists) {
                                     $('#expiry-toggle').prop('checked', false).prop('disabled', true);
-                                    $('#expiry-date-container').hide();
-                                    $('#expiry-date-label').hide();
+                                    // $('#expiry-date-container').hide();
+                                    // $('#expiry-date-label').hide();
+                                    $('#edit-expiry').prop('disabled', true);
+                                    $('#expiry-date-label').addClass('text-muted');
                                     $('#edit-expiry').val('');
                                 } else {
                                     $('#expiry-toggle').prop('disabled', false);
                                     $('#expiry-toggle').prop('checked', true);
-                                    $('#expiry-date-container').show();
-                                    $('#expiry-date-label').show();
+                                    // $('#expiry-date-container').show();
+                                    // $('#expiry-date-label').show();
+                                    $('#edit-expiry').prop('disabled', false);
+                                    $('#expiry-date-label').removeClass('text-muted');
                                 }
                             });
                         } else {
                             $('#expiry-toggle').prop('disabled', false);
                             $('#expiry-toggle').prop('checked', true);
                             $('#expiry-date-container').show();
-                            $('#expiry-date-label').show();
+                            // $('#expiry-date-label').show();
                         }
 
                         validateModalInputs();
@@ -684,9 +688,10 @@
                $('#edit-lpn, #edit-edited-quantity, #edit-expiry').on('input', validateModalInputs);
 
                $('#expiry-toggle').on('change', function() {
-                    $('#expiry-date-container').toggle();
-                   
-                    if (!$(this).is(':checked')) {
+                    const isChecked = $(this).is(':checked');
+                    $('#edit-expiry').prop('disabled', !isChecked);
+                    $('#expiry-date-label').toggleClass('text-muted', !isChecked);
+                    if (!isChecked) {
                         $('#edit-expiry').val(''); // Clear the expiry date when toggled OFF
                     }
                     validateModalInputs();
@@ -696,7 +701,7 @@
                     $('#expiry-toggle-label').text(
                         this.checked ? 'With Expiry Date' : 'No Expiry Date'
                     );
-                    $('#expiry-date-label').toggle(this.checked); // Hide/show the label
+                     $('#expiry-date-label').toggleClass('text-muted', !this.checked);
                 });
             
                 blockFilter.on('change', function () {
