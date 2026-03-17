@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using WMS.Data;
 using WMS_Inventory_System.Models;
@@ -92,36 +93,69 @@ namespace WMS_Inventory_System.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> SearchLocations(string block, string side, [FromQuery] string[] levels)
+        public async Task<IActionResult> SearchLocations(
+            string block,
+            string side,
+            [FromQuery] string[] levels,
+            string status,
+            int page = 1,
+            int pageSize = 200)
         {
-            try
+            var query = from p in _context.PhysicalCounts
+                        join i in _context.ItemMasterfiles
+                            on p.UPC equals i.UPC
+                        select new
+                        {
+                            Id = p.Id,
+                            SlotNo = p.Location,
+                            SKU = p.SKU,
+                            LPN = p.LPN,
+                            Qty = p.Quantity,
+                            Status = p.Status,
+                            Description = i.Description,
+                            UPC = i.UPC
+                        };
+
+            if (!string.IsNullOrEmpty(block))
+                query = query.Where(x => x.SlotNo.StartsWith(block + "-"));
+
+            if (!string.IsNullOrEmpty(side))
+                query = query.Where(x => EF.Functions.Like(x.SlotNo, $"%-{side}-%"));
+
+            //if (levels != null && levels.Any())
+            //{
+            //    Expression<Func<PhysicalCounts, bool>> predicate = x => false;
+
+            //    foreach (var lvl in levels)
+            //    {
+            //        var suffix = "%-" + lvl;
+            //        predicate = predicate.Or(x => EF.Functions.Like(x.SlotNo, suffix));
+            //    }
+
+            //    query = query.Where(predicate);
+            //}
+
+            if (!string.IsNullOrEmpty(status) && status != "All")
             {
-                string levelsParam = (levels != null && levels.Any()) ? string.Join(",", levels) : null;
-
-                var rawResults = await _context.SearchLocationResults
-                    .FromSqlRaw("EXEC sp_Verifier_SearchLocation @Block = {0}, @Side = {1}, @Levels = {2}",
-                                 block ?? (object)DBNull.Value,
-                                 side ?? (object)DBNull.Value,
-                                 levelsParam ?? (object)DBNull.Value)
-                    .ToListAsync();
-
-                var results = rawResults.Select(r => new {
-                    r.Id,
-                    Location = r.SlotNo,
-                    r.SKU,
-                    r.LPN,
-                    Quantity = r.Qty,
-                    r.Status,
-                    Description = r.IDESCR ?? "-"
-                });
-
-                return Json(results);
+                if (status == "Verified")
+                    query = query.Where(x => x.Status == "Verified" && x.Qty != null && x.Qty != 0);
+                else if (status == "Not Verified")
+                    query = query.Where(x => x.Status != "Verified" && x.Status != "Vacant" && x.Qty != null && x.Qty != 0);
+                else
+                    query = query.Where(x => x.Status == status && x.Qty != null && x.Qty != 0);
             }
-            catch (Exception ex)
+            else
             {
-                var message = ex.InnerException?.Message ?? ex.Message;
-                return StatusCode(500, $"Internal server error: {message}");
+                query = query.Where(x => x.Status != "Vacant" && x.Qty != null && x.Qty != 0);
             }
+
+            var pagedResults = await query
+                .OrderBy(x => x.SlotNo)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return Json(pagedResults);
         }
 
         //[HttpGet]

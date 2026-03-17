@@ -123,7 +123,7 @@ namespace WMS_Inventory_System.Controllers
                                      {
                                          pc.Id,
                                          pc.Location,
-                                         pc.UPC,
+                                         im.UPC,
                                          pc.SKU,
                                          Description = im != null ? im.Description : "-",
                                          pc.LPN,

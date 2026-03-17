@@ -36,33 +36,56 @@
 
     .header-nav {
         display: flex;
-        justify-content: space-between;
+        justify-content: center;
         align-items: center;
-        font-size: 1.5rem;
-        font-weight: bold;
-        margin-bottom: 20px;
+        gap: 10px; /* Consistent spacing */
+        width: 100%; /* Stay within the card */
+        padding: 0 10px; /* Safety margin on sides */
+        box-sizing: border-box;
+        padding-bottom: 10px;
     }
 
         .header-nav .arrow {
-            color: #007bff;
-            text-decoration: none;
-            padding: 5px 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* Fixed square size for perfect circles */
+            width: 40px; /* Slightly smaller to fit better */
+            height: 40px;
+            flex-shrink: 0; /* IMPORTANT: Prevents them from turning into ovals */
+
             border-radius: 50%;
             background-color: #e7f1ff;
-            cursor: pointer; /* Make it look clickable */
-            transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
-            user-select: none; /* Prevents text selection on repeated clicks */
+            color: #007bff;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            text-decoration: none;
         }
 
-            .header-nav .arrow:hover {
-                background-color: #007bff;
-                color: #ffffff;
-            }
+    #location-input {
+        /* Allow the input to grow and shrink */
+        flex: 1; /* Takes up remaining space */
+        min-width: 0; /* Allows flex to shrink it properly */
+        max-width: 250px; /* Keeps it from getting too wide */
 
-            .header-nav .arrow:active {
-                background-color: #0056b3;
-                color: #ffffff;
-            }
+        border: none;
+        font-size: 1.5rem;
+        font-weight: bold;
+        text-align: center;
+        background: transparent;
+    }
+
+    .header-nav .arrow:hover {
+        background-color: #007bff;
+        color: #ffffff;
+    }
+
+    .header-nav .arrow:active {
+        background-color: #0056b3;
+        transform: scale(0.95); /* Slight "press" effect */
+    }
 
     .info-card {
         background-color: #ffffff;
@@ -107,19 +130,27 @@
         cursor: not-allowed !important;
         opacity: 1 !important; /* Prevent Bootstrap from lowering opacity */
     }
+
+    #left-arrow {
+        padding-bottom: 5px;
+    }
+
+    #right-arrow {
+        padding-bottom: 5px;
+    }
 </style>
 
-    <div class="d-flex justify-content-between align-items-center mb-3 px-2">
-        <div>
-            <h2 class="fw-bold mb-0">Counter</h2>
-        </div>
-        <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
-            <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
-            <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
-                <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
-            </form>
-        </div>
+<div class="d-flex justify-content-between align-items-center mb-3 px-2">
+    <div>
+        <h2 class="fw-bold mb-0">Counter</h2>
     </div>
+    <div class="d-flex align-items-center bg-white p-2 rounded shadow-sm border">
+        <span class="me-3 small fw-bold text-secondary">Hi! @fullName</span>
+        <form asp-controller="Login" asp-action="Logout" method="post" class="m-0">
+            <button type="submit" class="btn btn-sm btn-outline-danger border-0 text-decoration-none">Logout</button>
+        </form>
+    </div>
+</div>
 
 <div class="form-container">
     <div class="loading-overlay" style="display: none;">
@@ -134,9 +165,9 @@
 
     <form method="post" id="counter-form">
         <div class="header-nav">
-            <a id="left-arrow" class="arrow">&larr;</a>
+            <a id="left-arrow" class="arrow">-</a>
             <input asp-for="Location" id="location-input" class="form-control text-center" placeholder="Scan Location" style="border:none; font-size: 1.5rem; font-weight: bold; margin: 0 10px;" />
-            <a id="right-arrow" class="arrow">&rarr;</a>
+            <a id="right-arrow" class="arrow">+</a>
         </div>
         <span asp-validation-for="Location" class="text-danger"></span>
 
@@ -163,7 +194,7 @@
             <div class="form-group mt-2">
                 <label asp-for="Quantity"></label>
                 <input asp-for="Quantity" type="number" step="1" id="quantity-input" class="form-control" placeholder="Enter Quantity" disabled="@isSubmitted" />
-                <span asp-validation-for="Quantity" class="text-danger"></span>
+                @* <span asp-validation-for="Quantity" class="text-danger"></span> *@
             </div>
         </div>
 
@@ -193,6 +224,7 @@
     </div>
 </div>
 
+
 @section Scripts {
     <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -214,7 +246,7 @@
             const modalBody = document.getElementById('confirmationModalBody');
             const modalConfirmButton = document.getElementById('modal-confirm-button');
             const modalCancelButton = document.getElementById('modal-cancel-button');
-            
+
             const locationValidation = document.querySelector('[data-valmsg-for="Location"]');
 
             let isLocationValid = false;
@@ -222,45 +254,152 @@
             // --- INITIAL STATE ---
             toggleActionButtons();
             
-            function isValidSlotFormat(location) {
-                return /^\d{2}-\d-\d{2}-\d{1,2}$/.test(location);
-            }
-            
-            async function validateLocationInput() {
-                const location = locationInput.value.trim();
-                if (!location) {
-                    locationValidation.textContent = '';
-                    isLocationValid = false;
-                    toggleActionButtons();
-                    return;
-                }
-                if (!isValidSlotFormat(location)) {
-                    locationValidation.textContent = 'Invalid format.';
-                    locationValidation.classList.add('field-validation-error');
-                    locationValidation.classList.remove('field-validation-valid');
-                    isLocationValid = false;
-                    toggleActionButtons();
-                    return;
-                }
-                const response = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
-                const data = await response.json();
-                if (!data.exists) {
-                    locationValidation.textContent = '';
-                    locationValidation.classList.remove('field-validation-error');
-                    locationValidation.classList.add('field-validation-valid');
-                    isLocationValid = false;
-                    showAlert('Invalid Location', 'Location does not exist in Picking Slots.');
-                    locationInput.value = '';
-                    toggleActionButtons(); 
-                    return;
+            async function loadLocationDetailsAndToggleUI(location) {
+                resetFormForNewScan(false);
+                clearLocationValidation();
+
+                if (isValidSlotFormat(location)) {
+                    showLoader();
+                    try {
+                        // Validate existence in Picking Slots
+                        const validResponse = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+                        const validData = await validResponse.json();
+
+                        if (validData.exists) {
+                            isLocationValid = true;
+
+                            // Check for existing count data
+                            const dataResponse = await fetch(`/Counter/GetCountDetailsByLocation?location=${encodeURIComponent(location)}`);
+                            const data = await dataResponse.json();
+
+                            if (data && Object.keys(data).length > 0) {
+                                // DATA EXISTS: Populate and Disable
+                                if (data.upc === 0 || data.sku === '-' || data.sku === 'VACANT') {
+                                    upcInput.value = '-';
+                                    skuInput.value = 'VACANT';
+                                    descriptionInput.value = '-';
+                                    quantityInput.value = 0;
+                                } else {
+                                    upcInput.value = data.upc || '';
+                                    skuInput.value = data.sku || '';
+                                    descriptionInput.value = data.description || '';
+                                    quantityInput.value = data.quantity || '';
+                                }
+                                disableFormForExistingCount();
+                            } else {
+                                // NO DATA: Enable Vacant and Form
+                                resetFormForNewScan(false);
+                                vacantButton.disabled = false;
+                            }
+                        } else {
+                            isLocationValid = false;
+                            locationValidation.textContent = 'Location not found in Picking Slots.';
+                        }
+                    } catch (error) {
+                        console.error("Instant validation error:", error);
+                        // showAlert('Error1', error.message);
+                    } finally {
+                        hideLoader();
+                        toggleActionButtons();
+                    }
                 } else {
-                    locationValidation.textContent = '';
-                    locationValidation.classList.remove('field-validation-error');
-                    locationValidation.classList.add('field-validation-valid');
-                    isLocationValid = true;
+                    isLocationValid = false;
+                    vacantButton.disabled = true;
+                    submitButton.disabled = true;
                 }
-                toggleActionButtons();
             }
+
+            // function isValidSlotFormat(location) {
+            //     return /^\d{2}-\d-\d{2}-\d{1,2}$/.test(location);
+            // }
+           
+
+            // async function validateLocationInput() {
+            //     const location = locationInput.value.trim();
+            //     if (!location) {
+            //         locationValidation.textContent = '';
+            //         isLocationValid = false;
+            //         toggleActionButtons();
+            //         return;
+            //     }
+            //     if (!isValidSlotFormat(location)) {
+            //         locationValidation.textContent = 'Invalid format.';
+            //         locationValidation.classList.add('field-validation-error');
+            //         locationValidation.classList.remove('field-validation-valid');
+            //         isLocationValid = false;
+            //         toggleActionButtons();
+            //         return;
+            //     }
+            //     const response = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+            //     const data = await response.json();
+            //     if (!data.exists) {
+            //         locationValidation.textContent = '';
+            //         locationValidation.classList.remove('field-validation-error');
+            //         locationValidation.classList.add('field-validation-valid');
+            //         isLocationValid = false;
+            //         showAlert('Invalid Location', 'Location does not exist in Picking Slots.');
+            //         locationInput.value = '';
+            //         toggleActionButtons();
+            //         return;
+            //     } else {
+            //         locationValidation.textContent = '';
+            //         locationValidation.classList.remove('field-validation-error');
+            //         locationValidation.classList.add('field-validation-valid');
+            //         isLocationValid = true;
+            //     }
+            //     toggleActionButtons();
+            // }
+
+
+                    function isValidSlotFormat(location) {
+            return /^\d{2}-\d-\d{2}(?:-\d{1,2})?$/.test(location);
+        }
+
+        async function validateLocationInput() {
+            // 1. First, append the suffix if it's missing so we validate the FINAL string
+            appendLocationSuffix();
+
+            const location = locationInput.value.trim();
+
+            if (!location) {
+                locationValidation.textContent = '';
+                isLocationValid = false;
+                toggleActionButtons();
+                return;
+            }
+
+            // 2. Now check the format (which should now include the -1)
+            if (!isValidSlotFormat(location)) {
+                locationValidation.textContent = 'Invalid format.';
+                locationValidation.classList.add('field-validation-error');
+                locationValidation.classList.remove('field-validation-valid');
+                isLocationValid = false;
+                toggleActionButtons();
+                return;
+            }
+
+            // 3. Proceed to server validation
+            const response = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+            const data = await response.json();
+
+            if (!data.exists) {
+                locationValidation.textContent = '';
+                locationValidation.classList.remove('field-validation-error');
+                locationValidation.classList.add('field-validation-valid');
+                isLocationValid = false;
+                showAlert('Invalid Location', 'Location does not exist in Picking Slots.');
+                locationInput.value = '';
+                toggleActionButtons();
+                return;
+            } else {
+                // Clear the error once okay
+                locationValidation.textContent = '';
+                locationValidation.classList.remove('field-validation-error');
+                locationValidation.classList.add('field-validation-valid');
+                isLocationValid = true;
+            }
+            toggleActionButtons();
+        }
 
             // Validate on blur and Enter key
             locationInput.addEventListener('blur', validateLocationInput);
@@ -284,8 +423,8 @@
                     validationSummary.classList.add('validation-summary-valid');
                 }
             }
-            
-            
+
+
             function toggleActionButtons() {
                 const locationFilled = locationInput.value.trim() !== '';
                 const upcFilled = upcInput.value.trim() !== '';
@@ -309,6 +448,40 @@
 
                     // Vacant: Disable if user has started typing a UPC or SKU
                     vacantButton.disabled = !(!upcFilled && !skuFilled && isLocationValid);
+                }
+            }
+
+            // Add this function to check and toggle the vacant button
+            async function toggleVacantButtonOnLocationInput() {
+                const location = locationInput.value.trim();
+                if (!location) {
+                    vacantButton.disabled = true;
+                    return;
+                }
+
+                // Check if location is valid format first
+                if (!isValidSlotFormat(location)) {
+                    vacantButton.disabled = true;
+                    return;
+                }
+
+                // Validate location existence
+                const validResponse = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+                const validData = await validResponse.json();
+                if (!validData.exists) {
+                    vacantButton.disabled = true;
+                    return;
+                }
+
+                // Check if location already has data
+                const dataResponse = await fetch(`/Counter/GetCountDetailsByLocation?location=${encodeURIComponent(location)}`);
+                const data = await dataResponse.json();
+                if (data && Object.keys(data).length > 0) {
+                    // Location has data, disable vacant
+                    vacantButton.disabled = true;
+                } else {
+                    // Location is valid and has no data, enable vacant
+                    vacantButton.disabled = false;
                 }
             }
 
@@ -381,7 +554,7 @@
             } else {
                 locationInput.focus();
             }
-            
+
             function appendLocationSuffix() {
                 const val = locationInput.value;
 
@@ -401,7 +574,7 @@
                 submitButton.disabled = true;
                 vacantButton.disabled = true;
             }
-            
+
             async function fetchCountDetailsByLocation() {
                 clearLocationValidation();
                 const location = locationInput.value;
@@ -433,7 +606,7 @@
                                 quantityInput.value = data.quantity || '';
                             }
 
-                            disableFormForExistingCount(); 
+                            disableFormForExistingCount();
                         } else {
                             upcInput.disabled = false;
                             skuInput.disabled = false;
@@ -442,10 +615,11 @@
                     }
                 } catch (error) {
                     console.log(error.message);
+                    // showAlert('Error2', error.message);
                 } finally {
                     hideLoader();
                     // Re-run toggle to ensure buttons catch the "Disabled" state of the inputs
-                    toggleActionButtons(); 
+                    toggleActionButtons();
                 }
             }
 
@@ -563,6 +737,7 @@
 
                 } catch (error) {
                     console.error("Navigation error:", error);
+                    showAlert('Error3', error.message);
                 } finally {
                     isProcessingLocation = false;
                     hideLoader();
@@ -579,21 +754,79 @@
                 }
                 return false;
             }
-            
-            leftArrow.addEventListener('mousedown', function(event) {
-                event.preventDefault(); // Prevents focus theft
-                changeLocation(-1);
+
+            leftArrow.addEventListener('mousedown', async function(event) {
+                event.preventDefault();
+                await changeLocation(-1);
+                await loadLocationDetailsAndToggleUI(locationInput.value.trim());
             });
 
-            rightArrow.addEventListener('mousedown', function(event) {
-                event.preventDefault(); // Prevents focus theft
-                changeLocation(1);
+            rightArrow.addEventListener('mousedown', async function(event) {
+                event.preventDefault();
+                await changeLocation(1);
+                await loadLocationDetailsAndToggleUI(locationInput.value.trim());
             });
 
-            locationInput.addEventListener('input', function () {
+            // Add a small debounce or logic check to the input event
+            locationInput.addEventListener('input', async function () {
+                const location = locationInput.value.trim();
+
+                // 1. Reset the UI immediately as they start typing
                 resetFormForNewScan(false);
                 clearLocationValidation();
-                toggleActionButtons();
+
+                // 2. Only proceed if the format is complete and valid (e.g., 01-1-01-1)
+                if (isValidSlotFormat(location)) {
+                    showLoader();
+                    try {
+                        // First: Validate existence in Picking Slots
+                        const validResponse = await fetch(`/Counter/ValidateLocation?location=${encodeURIComponent(location)}`);
+                        const validData = await validResponse.json();
+
+                        if (validData.exists) {
+                            isLocationValid = true;
+
+                            // Second: Check for existing count data
+                            const dataResponse = await fetch(`/Counter/GetCountDetailsByLocation?location=${encodeURIComponent(location)}`);
+                            const data = await dataResponse.json();
+
+                            if (data && Object.keys(data).length > 0) {
+                                // --- DATA EXISTS: Populate and Disable ---
+                                if (data.upc === 0 || data.sku === '-' || data.sku === 'VACANT') {
+                                    upcInput.value = '-';
+                                    skuInput.value = 'VACANT';
+                                    descriptionInput.value = '-';
+                                    quantityInput.value = 0;
+                                } else {
+                                    upcInput.value = data.upc || '';
+                                    skuInput.value = data.sku || '';
+                                    descriptionInput.value = data.description || '';
+                                    quantityInput.value = data.quantity || '';
+                                }
+                                disableFormForExistingCount();
+                            } else {
+                                // --- NO DATA: Enable Vacant and Form ---
+                                resetFormForNewScan(false); // Ensures inputs are enabled
+                                vacantButton.disabled = false;
+                            }
+                        } else {
+                            // Invalid location existence
+                            isLocationValid = false;
+                            // locationValidation.textContent = 'Location not found in Picking Slots.';
+                        }
+                    } catch (error) {
+                        console.error("Instant validation error:", error);
+                        // showAlert('Error4', error.message);
+                    } finally {
+                        hideLoader();
+                        toggleActionButtons();
+                    }
+                } else {
+                    // Format is not yet complete - keep buttons disabled
+                    isLocationValid = false;
+                    vacantButton.disabled = true;
+                    submitButton.disabled = true;
+                }
             });
 
             locationInput.addEventListener('keydown', function (event) {
@@ -614,7 +847,7 @@
                 clearLocationValidation();
                 toggleActionButtons();
             });
-            
+
             async function fetchProductDetails() {
                 const upc = upcInput.value.trim();
 
@@ -647,13 +880,13 @@
                     }
                 } catch (error) {
                     console.error('Error fetching product details:', error);
-                    showAlert('Error', 'An error occurred while validating the UPC.');
+                    showAlert('Error5', error.message);
                 } finally {
                     hideLoader();
                     toggleActionButtons();
                 }
             }
-            
+
             async function fetchProductDetailsBySku() {
                 const sku = skuInput.value.trim();
 
@@ -684,13 +917,13 @@
                     }
                 } catch (error) {
                     console.error('Error fetching product details by SKU:', error);
-                    showAlert('Error', 'An error occurred while validating the SKU.');
+                    showAlert('Error6', error.message);
                 } finally {
                     hideLoader();
                     toggleActionButtons();
                 }
             }
-            
+
             quantityInput.addEventListener('input', function () {
                 if (this.value !== '' && parseInt(this.value) <= 0) {
                     this.value = '';

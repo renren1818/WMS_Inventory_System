@@ -109,6 +109,9 @@
         </div>
     </div>
 
+    <button id="prevPageBtn">Previous</button>
+    <button id="nextPageBtn">Next</button>
+
     <div id="results-container" class="dashboard-card table-container">
         <table class="table table-hover">
             <thead>
@@ -240,6 +243,8 @@
 </div>
 
 
+
+
 @section Scripts {
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script>
@@ -323,6 +328,7 @@
                         });
                     } catch (error) {
                         console.error('Error populating filters:', error);
+                        showAlert('Error', error.message);
                     } finally {
                         hideLoader();
                     }
@@ -335,75 +341,102 @@
                     }
                 });
 
-               async function performSearch() {
-                const block = blockFilter.val();
-                const side = sideFilter.val();
-                const levels = levelFilter.val() || [];
-                const params = new URLSearchParams();
-                if (block) params.append('block', block);
-                if (side) params.append('side', side);
-                levels.forEach(level => params.append('levels', level));
-                showLoader();
-                try {
-                    const response = await fetch(`@Url.Action("SearchLocations", "Verifier")?${params.toString()}`);
-                    if (!response.ok) throw new Error('Search failed.');
-                    searchData = await response.json();
-                    renderResults(searchData);
-                    applyStatusFilter();
-                } catch (error) {
-                    console.error('Error during search:', error);
-                    resultsBody.innerHTML = '<tr><td colspan="5" class="text-danger text-center">Error loading data.</td></tr>';
+                let currentPage = 1;
+                const pageSize = 200;
+                
+                async function performSearch(page = 1) {
+                    currentPage = page;
+                    const block = blockFilter.val();
+                    const side = sideFilter.val();
+                    const levels = levelFilter.val() || [];
+                    const params = new URLSearchParams();
+                    if (block) params.append('block', block);
+                    if (side) params.append('side', side);
+                    levels.forEach(level => params.append('levels', level));
+                    params.append('page', page);
+                    params.append('pageSize', pageSize);
+                    
+                    const status = statusFilter.val();
+                    params.append('status', status);
+
+                    showLoader();
+                    try {
+                        searchData = await fetch(`@Url.Action("SearchLocations", "Verifier")?${params.toString()}`)
+                            .then(response => {
+                                if (!response.ok) throw new Error('Search failed.');
+                                return response.json();
+                            });
+                        renderResults(searchData);
+                        // applyStatusFilter();
+                    } catch (error) {
+                        console.error('Error during search:', error);
+                        showAlert('Error', error.message);
+                        resultsBody.innerHTML = '<tr><td colspan="7" class="text-danger text-center">Error loading data.</td></tr>';
+                        resultsContainer.style.display = 'block';
+                    } finally {
+                        hideLoader();
+                    }
+                }
+                
+                function renderResults(data) {
+                    resultsBody.innerHTML = '';
+
+                    if (data.length > 0) {
+                        // Build all rows in memory first
+                        const rowsHtml = data.map(item => {
+                            const isActionable = item.status !== 'Verified' && item.status !== 'Vacant';
+                            return `
+                                <tr data-status="${item.status || '-'}">
+                                    <td>${item.slotNo || '-'}</td>
+                                    <td>${item.sku || '-'}</td>
+                                    <td>${item.description || '-'}</td>
+                                    <td>${item.lpn || '-'}</td>
+                                    <td>${item.qty || 0}</td>
+                                    <td>${item.status || '-'}</td>
+                                    <td class="text-nowrap">
+                                        <button class="btn btn-sm ${isActionable ? 'btn-success' : 'btn-secondary'} confirm-btn" data-id="${item.id}" ${!isActionable ? 'disabled' : ''}>Confirm</button>
+                                        <button class="btn btn-sm btn-warning vacant-btn" data-id="${item.id}">Vacant</button>
+                                        <button class="btn btn-sm btn-primary edit-btn" data-id="${item.id}">Edit</button>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('');
+
+                        // Insert all rows at once
+                        resultsBody.innerHTML = rowsHtml;
+                    } else {
+                        resultsBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No results found.</td></tr>';
+                    }
+
                     resultsContainer.style.display = 'block';
-                } finally {
-                    hideLoader();
                 }
-            }
+                
+                document.getElementById('prevPageBtn').onclick = () => {
+                    if (currentPage > 1) performSearch(currentPage - 1);
+                };
 
-               function renderResults(data) {
-                   resultsBody.innerHTML = '';
-                   if (data.length > 0) {
-                       data.forEach(item => {
-                           const isActionable = item.status !== 'Verified' && item.status !== 'Vacant';
-                           const row = `
-                               <tr data-status="${item.status || '-'}">
-                                   <td>${item.location || '-'}</td>
-                                   <td>${item.sku || '-'}</td>
-                                   <td>${item.description || '-'}</td>
-                                   <td>${item.lpn || '-'}</td>
-                                   <td>${item.quantity || 0}</td>
-                                   <td>${item.status || '-'}</td>
-                                   <td class="text-nowrap">
-                                       <button class="btn btn-sm ${isActionable ? 'btn-success' : 'btn-secondary'} confirm-btn" data-id="${item.id}" ${!isActionable ? 'disabled' : ''}>Confirm</button>
-                                       <button class="btn btn-sm btn-warning vacant-btn" data-id="${item.id}">Vacant</button>
-                                       <button class="btn btn-sm btn-primary edit-btn" data-id="${item.id}">Edit</button>
-                                   </td>
-                               </tr>`;
-                           resultsBody.insertAdjacentHTML('beforeend', row);
-                       });
-                   } else {
-                       resultsBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No results found.</td></tr>';
-                   }
-                   resultsContainer.style.display = 'block';
-               }
+                document.getElementById('nextPageBtn').onclick = () => {
+                    performSearch(currentPage + 1);
+                };
                
-               function applyStatusFilter() {
-                    const selectedStatus = $('#status-filter').val();
-                    $('#results-body tr').each(function () {
-                        const rowStatus = $(this).find('td').eq(5).text().trim(); // Status column is index 5 (0-based)
+               // function applyStatusFilter() {
+               //      const selectedStatus = $('#status-filter').val();
+               //      $('#results-body tr').each(function () {
+               //          const rowStatus = $(this).find('td').eq(5).text().trim(); 
+                        
+               //          if (selectedStatus === 'All') {
+               //              $(this).show();
+               //          } else if (selectedStatus === 'Verified') {
+               //              // Show only those that are either Verified OR Vacant
+               //              $(this).toggle(rowStatus === 'Verified' || rowStatus === 'Vacant');
+               //          } else if (selectedStatus === 'Not Verified') {
+               //              // Show only those that are NOT Verified AND NOT Vacant
+               //              $(this).toggle(rowStatus !== 'Verified' && rowStatus !== 'Vacant');
+               //          }
+               //      });
+               //  }
 
-                        console.log(rowStatus)
-
-                        if (selectedStatus === 'All') {
-                            $(this).show();
-                        } else if (selectedStatus === 'Verified') {
-                            $(this).toggle(rowStatus === 'Verified');
-                        } else if (selectedStatus === 'Not Verified') {
-                            $(this).toggle(rowStatus !== 'Verified');
-                        }
-                    });
-                }
-
-               statusFilter.on('change', applyStatusFilter);
+               // statusFilter.on('change', applyStatusFilter);
 
                resultsBody.addEventListener('click', async function (e) {
                     const target = e.target;
@@ -575,6 +608,7 @@
                                console.error('Save failed:', errorText);
                            }
                        } catch (error) {
+                           showAlert('Error', error.message);
                            console.error('An error occurred during the save operation:', error);
                        }
                    }
@@ -628,6 +662,7 @@
                     $('#lpn-error').hide();
                     validateModalInputs();
                });
+
                async function fetchItemDetails() {
                    const upc = $('#edit-upc').val();
                    $('#edit-description, #edit-sku').val('');
@@ -642,6 +677,7 @@
                        $('#edit-description').val(data.description);
                        $('#edit-sku').val(data.sku || '');
                    } catch (error) {
+                       showAlert('Error', error.message);
                        console.error('Error fetching item details:', error);
                    } finally {
                        validateModalInputs();
@@ -662,6 +698,7 @@
                         $('#edit-description').val(data.description);
                         $('#edit-upc').val(data.upc || '');
                     } catch (error) {
+                        showAlert('Error', error.message);
                         console.error('Error fetching SKU details:', error);
                     } finally {
                         validateModalInputs();
@@ -721,28 +758,28 @@
                    levelFilter.val(null).trigger('change');
                });
 
-               // Status filter logic
-               $('#status-filter').on('change', function () {
-                   applyStatusFilter();
-               });
+               // // Status filter logic
+               // $('#status-filter').on('change', function () {
+               //     applyStatusFilter();
+               // });
                
-               function applyStatusFilter() {
-                    const selectedStatus = $('#status-filter').val();
-                    $('#results-body tr').each(function () {
-                        const rowStatus = $(this).find('td').eq(5).text().trim(); // Status column is index 5
-                        if (selectedStatus === 'All') {
-                            $(this).show();
-                        } else if (selectedStatus === 'Verified') {
-                            $(this).toggle(rowStatus === 'Verified');
-                        } else if (selectedStatus === 'Not Verified') {
-                            $(this).toggle(rowStatus !== 'Verified');
-                        }
-                    });
-                }
+               // function applyStatusFilter() {
+               //      const selectedStatus = $('#status-filter').val();
+               //      $('#results-body tr').each(function () {
+               //          const rowStatus = $(this).find('td').eq(5).text().trim(); // Status column is index 5
+               //          if (selectedStatus === 'All') {
+               //              $(this).show();
+               //          } else if (selectedStatus === 'Verified') {
+               //              $(this).toggle(rowStatus === 'Verified');
+               //          } else if (selectedStatus === 'Not Verified') {
+               //              $(this).toggle(rowStatus !== 'Verified');
+               //          }
+               //      });
+               //  }
                
 
                searchBtn.addEventListener('click', function () {
-                   performSearch().then(applyStatusFilter);
+                   performSearch();
                });
 
                populateFilters();
