@@ -227,6 +227,13 @@
 
 @section Scripts {
     <script>
+        
+        window.history.pushState(null, null, window.location.href);
+
+        window.onpopstate = function () {
+            window.history.go(1);
+        };
+
         document.addEventListener('DOMContentLoaded', function () {
             const locationInput = document.getElementById('location-input');
             const upcInput = document.getElementById('upc-input');

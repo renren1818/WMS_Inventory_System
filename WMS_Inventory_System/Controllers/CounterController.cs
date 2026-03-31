@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using WMS.Data;
@@ -8,7 +9,7 @@ using WMS_Inventory_System.Models;
 
 namespace WMS_Inventory_System.Controllers
 {
-    [SessionCheck]
+    //[SessionCheck]
     public class CounterController : Controller
     {
         private readonly WMSDBContext _context;
@@ -18,22 +19,60 @@ namespace WMS_Inventory_System.Controllers
             _context = context;
         }
 
+        //public IActionResult Index()
+        //{
+        //    var userRole = HttpContext.Session.GetString("UserRole");
+        //    var userId = HttpContext.Session.GetInt32("UserId");
+        //    var sessionToken = HttpContext.Session.GetString("SessionToken");
+
+        //    // Not logged in or missing session info
+        //    if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    // Check if user exists and session token matches
+        //    var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
+        //    if (user == null || user.SessionToken != sessionToken)
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    if (userRole == "Counter")
+        //    {
+        //        CounterViewModel model;
+        //        if (TempData["SubmittedModel"] is string serializedModel)
+        //        {
+        //            model = JsonConvert.DeserializeObject<CounterViewModel>(serializedModel);
+        //            ViewData["IsSubmitted"] = TempData["IsSubmitted"];
+        //        }
+        //        else
+        //        {
+        //            model = new CounterViewModel();
+        //        }
+        //        return View(model);
+        //    }
+
+        //    HttpContext.Session.Clear();
+        //    return RedirectToAction("Login", "Login");
+        //}
+
         public IActionResult Index()
         {
             var userRole = HttpContext.Session.GetString("UserRole");
             var userId = HttpContext.Session.GetInt32("UserId");
             var sessionToken = HttpContext.Session.GetString("SessionToken");
 
-            // Not logged in or missing session info
-            if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+            if (userId == null || string.IsNullOrEmpty(sessionToken))
             {
-                HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
             }
 
-            // Check if user exists and session token matches
-            var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
-            if (user == null || user.SessionToken != sessionToken)
+            var user = _context.Users.Find(userId);
+
+            if (user == null || user.SessionToken != sessionToken || user.IsActive == false)
             {
                 HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
@@ -44,7 +83,7 @@ namespace WMS_Inventory_System.Controllers
                 CounterViewModel model;
                 if (TempData["SubmittedModel"] is string serializedModel)
                 {
-                    model = JsonConvert.DeserializeObject<CounterViewModel>(serializedModel);
+                    model = JsonConvert.DeserializeObject<CounterViewModel>(serializedModel) ?? new CounterViewModel();
                     ViewData["IsSubmitted"] = TempData["IsSubmitted"];
                 }
                 else
@@ -54,7 +93,6 @@ namespace WMS_Inventory_System.Controllers
                 return View(model);
             }
 
-            HttpContext.Session.Clear();
             return RedirectToAction("Login", "Login");
         }
 
@@ -150,6 +188,15 @@ namespace WMS_Inventory_System.Controllers
                     return View("Index", model);
                 }
 
+                var userId = HttpContext.Session.GetInt32("UserId");
+
+                if (userId == null)
+                {
+                    HttpContext.Session.Clear();
+                    return RedirectToAction("Login", "Login");
+                    //return Unauthorized("User not logged in.");
+                }
+
                 var physicalCount = new PhysicalCountDTO
                 {
                     Location = model.Location,
@@ -199,6 +246,15 @@ namespace WMS_Inventory_System.Controllers
                 if (!ModelState.IsValid)
                 {
                     return View("Index", model);
+                }
+
+                var userId = HttpContext.Session.GetInt32("UserId");
+
+                if (userId == null)
+                {
+                    HttpContext.Session.Clear();
+                    return RedirectToAction("Login", "Login");
+                    //return Unauthorized("User not logged in.");
                 }
 
                 var physicalCount = new PhysicalCountDTO

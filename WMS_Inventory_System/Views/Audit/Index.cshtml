@@ -325,6 +325,13 @@
 
 @section Scripts {
     <script>
+        
+        window.history.pushState(null, null, window.location.href);
+
+        window.onpopstate = function () {
+            window.history.go(1);
+        };
+
         document.addEventListener('DOMContentLoaded', function () {
             const loadingOverlay = document.getElementById('loading-overlay');
 
@@ -772,11 +779,16 @@
                     if (lpn !== '') {
                         const checkUrl = '@Url.Action("IsLpnUnique", "Audit")' + `?lpn=${encodeURIComponent(lpn)}&excludeId=${id}`;
                         const resp = await fetch(checkUrl);
-                        const isUnique = await resp.json();
-                        if (!isUnique) {
-                            lpnError.textContent = 'LPN already exists in another slot.';
+                        const result = await resp.json();
+
+                        if (!result.isUnique) {
+                            lpnError.textContent = `LPN already exists in Slot ${result.slot}`;
                             lpnError.style.display = 'block';
-                            return; // Do not proceed
+
+                            const proceed = confirm(`LPN already exists in Slot ${result.slot}. Proceed anyway?`);
+                            if (!proceed) return;
+                        } else {
+                            lpnError.style.display = 'none';
                         }
                     }
 

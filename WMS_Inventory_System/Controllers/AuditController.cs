@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
@@ -18,31 +19,59 @@ namespace WMS_Inventory_System.Controllers
             _context = context;
         }
 
+        //public IActionResult Index()
+        //{
+        //    var userRole = HttpContext.Session.GetString("UserRole");
+        //    var userId = HttpContext.Session.GetInt32("UserId");
+        //    var sessionToken = HttpContext.Session.GetString("SessionToken");
+
+        //    if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
+        //    if (user == null || user.SessionToken != sessionToken)
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    if (userRole == "Audit")
+        //    {
+        //        return View();
+        //    }
+
+        //    HttpContext.Session.Clear();
+        //    return RedirectToAction("Login", "Login");
+        //}
+
         public IActionResult Index()
         {
-            var userRole = HttpContext.Session.GetString("UserRole");
             var userId = HttpContext.Session.GetInt32("UserId");
             var sessionToken = HttpContext.Session.GetString("SessionToken");
+            var userRole = HttpContext.Session.GetString("UserRole");
 
-            if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+            if (userId == null || string.IsNullOrEmpty(sessionToken))
             {
-                HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
             }
 
             var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
+
             if (user == null || user.SessionToken != sessionToken)
             {
                 HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
             }
 
-            if (userRole == "Audit")
+            if (user.Role == "Audit")
             {
                 return View();
             }
 
-            HttpContext.Session.Clear();
+            // Fallback for unauthorized roles
             return RedirectToAction("Login", "Login");
         }
 
@@ -115,31 +144,39 @@ namespace WMS_Inventory_System.Controllers
         [HttpGet]
         public async Task<IActionResult> GetSlotDetails(int id)
         {
-            var slotDetails = await (from pc in _context.PhysicalCounts
-                                     join im in _context.ItemMasterfiles on pc.SKU equals im.SKU into itemGroup
-                                     from im in itemGroup.DefaultIfEmpty()
-                                     where pc.Id == id
-                                     select new
-                                     {
-                                         pc.Id,
-                                         pc.Location,
-                                         im.UPC,
-                                         pc.SKU,
-                                         Description = im != null ? im.Description : "-",
-                                         pc.LPN,
-                                         pc.ExpiryDate,
-                                         pc.Quantity,
-                                         pc.EditedQuantity,
-                                         pc.DateTimeAudited,
-                                         Status = pc.AuditStatus
-                                     }).FirstOrDefaultAsync();
-
-            if (slotDetails == null)
+           try
             {
-                return NotFound();
-            }
+                var slotDetails = await (from pc in _context.PhysicalCounts
+                                         join im in _context.ItemMasterfiles on pc.SKU equals im.SKU into itemGroup
+                                         from im in itemGroup.DefaultIfEmpty()
+                                         where pc.Id == id
+                                         select new
+                                         {
+                                             pc.Id,
+                                             pc.Location,
+                                             UPC = im != null ? im.UPC : 0,
+                                             pc.SKU,
+                                             Description = im != null ? im.Description : "-",
+                                             pc.LPN,
+                                             ExpiryDate = pc.ExpiryDate.HasValue ? pc.ExpiryDate.Value.ToString("yyyy-MM-dd") : null,
+                                             pc.Quantity,
+                                             pc.EditedQuantity,
+                                             pc.DateTimeAudited,
+                                             Status = pc.AuditStatus
+                                         }).FirstOrDefaultAsync();
 
-            return Json(slotDetails);
+                if (slotDetails == null)
+                {
+                    return NotFound();
+                }
+
+                return Json(slotDetails);
+            }
+            catch(Exception e)
+            {
+                Console.WriteLine(e.Message);
+                return Ok(new { message = e.Message });
+            }
         }
 
         [HttpGet]
@@ -190,9 +227,12 @@ namespace WMS_Inventory_System.Controllers
                 }
 
                 var userId = HttpContext.Session.GetInt32("UserId");
+
                 if (userId == null)
                 {
-                    return Unauthorized("User not logged in.");
+                    HttpContext.Session.Clear();
+                    return RedirectToAction("Login", "Login");
+                    //return Unauthorized("User not logged in.");
                 }
 
                 slot.SKU = model.SKU;
@@ -250,7 +290,9 @@ namespace WMS_Inventory_System.Controllers
 
             if (userId == null)
             {
-                return Unauthorized("User not logged in.");
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Login");
+                //return Unauthorized("User not logged in.");
             }
 
             slot.AuditStatus = "Verified";
@@ -268,9 +310,12 @@ namespace WMS_Inventory_System.Controllers
             if (slot == null) return NotFound();
 
             var userId = HttpContext.Session.GetInt32("UserId");
+
             if (userId == null)
             {
-                return Unauthorized("User not logged in.");
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Login");
+                //return Unauthorized("User not logged in.");
             }
 
             slot.UPC = null;
@@ -301,11 +346,24 @@ namespace WMS_Inventory_System.Controllers
         public async Task<IActionResult> IsLpnUnique(string lpn, int? excludeId)
         {
             if (string.IsNullOrWhiteSpace(lpn) || lpn == "-")
-                return Json(true);
+                return Json(new { isUnique = true });
 
-            bool exists = await _context.PhysicalCounts.AnyAsync(pc => pc.LPN == lpn && pc.Id != excludeId);
+            // Look for the LPN in the database
+            var existingRecord = await _context.PhysicalCounts
+                .Where(pc => pc.LPN == lpn && pc.Id != excludeId)
+                .Select(pc => new { pc.Location }) // Only fetch the Slot column for performance
+                .FirstOrDefaultAsync();
 
-            return Json(!exists);
+            if (existingRecord != null)
+            {
+                return Json(new
+                {
+                    isUnique = false,
+                    slot = existingRecord.Location
+                });
+            }
+
+            return Json(new { isUnique = true });
         }
 
     }

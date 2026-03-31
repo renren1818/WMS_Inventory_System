@@ -99,8 +99,7 @@
                 <select id="status-filter" class="form-select">
                     <option value="All">All</option>
                     <option value="Verified">Verified</option>
-                    <option value="Not Verified">Not Verified</option>
-                    @* <option value="Vacant">Vacant</option> *@
+                    <option value="Not Verified" selected>Not Verified</option>
                 </select>
             </div>
             <div class="col-md-1 d-flex align-items-end">
@@ -248,6 +247,12 @@
 @section Scripts {
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script>
+        
+        window.history.pushState(null, null, window.location.href);
+
+        window.onpopstate = function () {
+            window.history.go(1);
+        };
 
         function showLoader() {
             $('#loading-overlay').css('display', 'flex');
@@ -481,6 +486,7 @@
                         $('#edit-lpn').val(data.lpn || '');
                         $('#edit-current-quantity').val(data.quantity);
                         $('#edit-edited-quantity').val(data.quantity);
+                        $('#edit-expiry').val(data.expiryDate);
 
                         // Add this block here
                         const location = $('#edit-location').val();
@@ -538,15 +544,24 @@
                         $('#lpn-error').text('Invalid LPN format. Must be LP-########.').show();
                         return;
                     }
-                    
-                    // LPN uniqueness check (skip if empty or "-")
+
                     if (lpn && lpn.trim() !== '-') {
                         const checkUrl = '@Url.Action("IsLpnUnique", "Verifier")' + `?lpn=${encodeURIComponent(lpn)}&excludeId=${id}`;
                         const resp = await fetch(checkUrl);
-                        const isUnique = await resp.json();
-                        if (!isUnique) {
-                            $('#lpn-error').text('LPN already exists in another slot.').show();
-                            return;
+                        const result = await resp.json();
+
+                        if (!result.isUnique) {
+                            $('#lpn-error')
+                                .text(`LPN already exists in Slot ${result.slot}`)
+                                .show();
+
+                            const proceed = confirm(`LPN already exists in Slot ${result.slot}. Proceed anyway?`);
+                                if (!proceed) {
+                                    $('#editModal').modal('show');
+                                    return;
+                                }
+                        } else {
+                            $('#lpn-error').hide();
                         }
                     }
 

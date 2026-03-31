@@ -17,6 +17,8 @@ namespace WMS.Data
         public DbSet<PhysicalCountDTO> PhysicalCounts { get; set; }
         public DbSet<PickingSlotsDTO> PickingSlots { get; set; }
         public DbSet<CYBTCHDTO> CYBTCHs { get; set; }
+        public DbSet<UpdatedLPNDTO> UpdatedLPNs { get; set; }
+
 
         public virtual DbSet<VarianceReportViewModel> VarianceReports { get; set; }
         public virtual DbSet<VarianceCostReportViewModel> VarianceCostReports { get; set; }
@@ -33,6 +35,7 @@ namespace WMS.Data
             modelBuilder.Entity<LevelModel>().HasNoKey().ToView(null);
             modelBuilder.Entity<AuditTrailDTO>().HasNoKey().ToView(null);
             modelBuilder.Entity<CYBTCHDTO>().HasNoKey().ToTable("CYBTCH");
+            modelBuilder.Entity<UpdatedLPNDTO>().ToTable("Updated_LPNs");
         }
     }
 }

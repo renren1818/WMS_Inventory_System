@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
@@ -18,33 +19,61 @@ namespace WMS_Inventory_System.Controllers
             _context = context;
         }
 
+        //public IActionResult Index()
+        //{
+        //    var userRole = HttpContext.Session.GetString("UserRole");
+        //    var userId = HttpContext.Session.GetInt32("UserId");
+        //    var sessionToken = HttpContext.Session.GetString("SessionToken");
+
+        //    // Not logged in or missing session info
+        //    if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    // Check if user exists and session token matches
+        //    var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
+        //    if (user == null || user.SessionToken != sessionToken)
+        //    {
+        //        HttpContext.Session.Clear();
+        //        return RedirectToAction("Login", "Login");
+        //    }
+
+        //    if (userRole == "Loss Prevention")
+        //    {
+        //        return View();
+        //    }
+
+        //    HttpContext.Session.Clear();
+        //    return RedirectToAction("Login", "Login");
+        //}
+
         public IActionResult Index()
         {
-            var userRole = HttpContext.Session.GetString("UserRole");
             var userId = HttpContext.Session.GetInt32("UserId");
             var sessionToken = HttpContext.Session.GetString("SessionToken");
+            var userRole = HttpContext.Session.GetString("UserRole");
 
-            // Not logged in or missing session info
-            if (string.IsNullOrEmpty(userRole) || userId == null || string.IsNullOrEmpty(sessionToken))
+            if (userId == null || string.IsNullOrEmpty(sessionToken))
             {
-                HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
             }
 
-            // Check if user exists and session token matches
             var user = _context.Users.FirstOrDefault(u => u.UserId == userId);
+
             if (user == null || user.SessionToken != sessionToken)
             {
                 HttpContext.Session.Clear();
                 return RedirectToAction("Login", "Login");
             }
 
-            if (userRole == "Loss Prevention")
+            if (user.Role == "Loss Prevention")
             {
                 return View();
             }
 
-            HttpContext.Session.Clear();
+            // Fallback for unauthorized roles
             return RedirectToAction("Login", "Login");
         }
 
@@ -92,7 +121,7 @@ namespace WMS_Inventory_System.Controllers
                 slot.UPC,
                 slot.LPN,
                 slot.Quantity,
-                slot.ExpiryDate
+                ExpiryDate = slot.ExpiryDate?.ToString("yyyy-MM-dd")
             });
         }
 
@@ -118,8 +147,7 @@ namespace WMS_Inventory_System.Controllers
                 return BadRequest("Invalid UPC format.");
             }
 
-            var item = await _context.ItemMasterfiles
-                                     .FirstOrDefaultAsync(i => i.UPC == upcValue);
+            var item = await _context.ItemMasterfiles.FirstOrDefaultAsync(i => i.UPC == upcValue);
 
             if (item == null)
             {
@@ -134,6 +162,15 @@ namespace WMS_Inventory_System.Controllers
         {
             var slot = await _context.PhysicalCounts.FindAsync(model.Id);
             if (slot == null) return NotFound();
+
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Login");
+                //return Unauthorized("User not logged in.");
+            }
 
             slot.UPC = model.UPC;
             slot.SKU = model.SKU;
@@ -204,11 +241,24 @@ namespace WMS_Inventory_System.Controllers
         public async Task<IActionResult> IsLpnUnique(string lpn, int? excludeId)
         {
             if (string.IsNullOrWhiteSpace(lpn) || lpn == "-")
-                return Json(true);
+                return Json(new { isUnique = true });
 
-            bool exists = await _context.PhysicalCounts.AnyAsync(pc => pc.LPN == lpn && pc.Id != excludeId);
+            // Look for the LPN in the database
+            var existingRecord = await _context.PhysicalCounts
+                .Where(pc => pc.LPN == lpn && pc.Id != excludeId)
+                .Select(pc => new { pc.Location }) // Only fetch the Slot column for performance
+                .FirstOrDefaultAsync();
 
-            return Json(!exists);
+            if (existingRecord != null)
+            {
+                return Json(new
+                {
+                    isUnique = false,
+                    slot = existingRecord.Location
+                });
+            }
+
+            return Json(new { isUnique = true });
         }
 
     }
